@@ -24,6 +24,7 @@ add_library(snd OBJECT
     snd_opl2_nuked.c
     snd_opl3_nuked.c
     snd_cqm_nuked.c
+    snd_opl_retrowave.c
     snd_opl_ymfm.cpp
     snd_resid.cpp
     midi.c
@@ -282,6 +283,9 @@ if(SERIALPORT_FOUND OR DEFINED LIBSERIALPORT_ROOT)
     snd_opl_opl2board.cpp
 )
 endif()
+
+add_subdirectory(RetroWave)
+target_link_libraries(86Box RetroWave)
 
 add_subdirectory(resid-fp)
 set_property(SOURCE snd_resid.cpp APPEND PROPERTY INCLUDE_DIRECTORIES "${CMAKE_CURRENT_BINARY_DIR}/resid-fp")

@@ -55,9 +55,10 @@ enum fm_type {
 #define FM_CRYSTAL   512
 
 enum fm_driver {
-    FM_DRV_NUKED = 0,
-    FM_DRV_YMFM  = 1,
-    FM_DRV_MAX   = 2
+    FM_DRV_NUKED     = 0,
+    FM_DRV_YMFM      = 1,
+    FM_DRV_RETROWAVE = 2,
+    FM_DRV_MAX       = 3
 };
 
 typedef struct fm_drv_t {
@@ -82,6 +83,7 @@ extern const fm_drv_t nuked_opl3_drv;
 extern const fm_drv_t nuked_opl3_drv_48k;
 extern const fm_drv_t nuked_cqm_drv;
 extern const fm_drv_t nuked_cqm_drv_48k;
+extern const fm_drv_t retrowave_opl_drv;
 extern const fm_drv_t ymfm_drv;
 extern const fm_drv_t esfmu_opl_drv;
 extern const fm_drv_t ymfm_opl2board_drv;
@@ -93,6 +95,11 @@ extern const device_t ymf262_nuked_opl3_device;
 extern const device_t ymf289b_nuked_opl3_device;
 extern const device_t nuked_cqm_device;
 
+/* Retrowave */
+extern const device_t ym3812_retrowave_device;
+extern const device_t ymf262_retrowave_device;
+
+/* YMFM */
 extern const device_t ym2149_ymfm_device;
 
 /* OPL Series */

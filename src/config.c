@@ -1420,12 +1420,12 @@ load_sound(void)
     ini_section_delete_var(cat, "sound_type");
 
     p = ini_section_get_string(cat, "fm_driver", "nuked");
-    if (!strcmp(p, "ymfm")) {
+    if (!strcmp(p, "retrowave"))
+        fm_driver = FM_DRV_RETROWAVE;
+    else if (!strcmp(p, "ymfm"))
         fm_driver = FM_DRV_YMFM;
-    } else {
+    else
         fm_driver = FM_DRV_NUKED;
-    }
-
     p          = ini_section_get_string(cat, "cms_driver", "saasound");
     cms_legacy = !strcmp(p, "legacy");
 
@@ -4864,10 +4864,12 @@ save_sound(void)
 
     ini_section_delete_var(cat, "sound_type");
 
-    if (fm_driver == FM_DRV_NUKED)
-        ini_section_delete_var(cat, "fm_driver");
-    else
+    if (fm_driver == FM_DRV_RETROWAVE)
+        ini_section_set_string(cat, "fm_driver", "retrowave");
+    else if (fm_driver == FM_DRV_YMFM)
         ini_section_set_string(cat, "fm_driver", "ymfm");
+    else
+        ini_section_delete_var(cat, "fm_driver");
 
     if (cms_legacy)
         ini_section_set_string(cat, "cms_driver", "legacy");
