@@ -108,6 +108,7 @@ add_library(dev OBJECT
     postcard.c
     phoenix_486_jumper.c
     radisys_config.c
+    sdlc.c
     serial_backend.c
     serial_board_ask.c
     serial_board_common.c
