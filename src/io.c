@@ -88,7 +88,7 @@ static uint8_t    io_claimed[NPORTS / 8];
    init function and bus flags are fixed for a given machine index. */
 static int io_fast_machine = -2;
 
-#define ENABLE_IO_LOG 0
+#define ENABLE_IO_LOG 1
 #ifdef ENABLE_IO_LOG
 uint8_t io_do_log = ENABLE_IO_LOG;
 
