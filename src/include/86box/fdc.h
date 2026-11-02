@@ -71,6 +71,7 @@
 #define FDC_FLAG_HOSTED              0x40000000 /* Behind another device: no I/O ports,
                                                    DMA and interrupt through its host */
 #define FDC_FLAG_PNP                 0x80000000 /* FDC is PnP */
+#define FDC_FLAG_DSR_RATE            0x100000000 /* Data rate is selected through the DSR */
 
 typedef struct sector_id_fields_t {
     uint8_t c;
