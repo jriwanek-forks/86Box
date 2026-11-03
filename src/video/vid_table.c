@@ -91,7 +91,7 @@ video_cards[] = {
     { .device = &herculesplus_device,                           .flags = VIDEO_FLAG_TYPE_MDA       },
     { .device = &incolor_device,                                .flags = VIDEO_FLAG_TYPE_MDA       },
     { .device = &cga_device,                                    .flags = VIDEO_FLAG_TYPE_CGA       },
-    { .device = &ega_device,                                    .flags = VIDEO_FLAG_TYPE_NONE      },
+    { .device = &ega_device,                                    .flags = VIDEO_FLAG_TYPE_EGA       },
     { .device = &mda_device,                                    .flags = VIDEO_FLAG_TYPE_MDA       },
     { .device = &pgc_device,                                    .flags = VIDEO_FLAG_TYPE_NONE      },
     { .device = &vga_device,                                    .flags = VIDEO_FLAG_TYPE_NONE      },
@@ -736,6 +736,18 @@ video_cards_compatible(int m, int first, int second)
         (b_isa_color && (a_bus & (DEVICE_PCI | DEVICE_AGP))) ||
         (a_bus & b_bus & DEVICE_AGP))
         return 0;
+
+    /* The IBM EGA's configuration switches let it sit beside either of the IBM's
+       original adapters, as the primary or as the secondary display: with an MDA
+       it drives a colour monitor, with a CGA a monochrome one. */
+    if (primary_flags == VIDEO_FLAG_TYPE_MDA)
+        return (secondary_flags == VIDEO_FLAG_TYPE_CGA) || (secondary_flags == VIDEO_FLAG_TYPE_EGA);
+
+    if ((primary_flags == VIDEO_FLAG_TYPE_CGA) && (secondary_flags == VIDEO_FLAG_TYPE_EGA))
+        return 1;
+
+    if ((primary_flags == VIDEO_FLAG_TYPE_EGA) && (secondary_flags == VIDEO_FLAG_TYPE_CGA))
+        return 1;
 
     /* The Genius and WY-700 decode both monochrome and color resources. */
     if ((a_mono && b_mono) ||
