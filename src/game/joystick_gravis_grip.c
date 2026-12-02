@@ -18,19 +18,17 @@
  *            valid at each falling edge.
  *          - The other models send four 20-bit chunks, MSB first, clocked on
  *            both edges of line 0. A chunk is a 2-bit number, 14 bits of
- *            payload and a 4-bit check, and ends with two transitions of the
- *            data line while the clock is low.
- *          - Drivers identify the model from idle chunk data: low bits of
- *            chunk 3 clear is a Blackhawk, otherwise the high nibble of the
- *            low byte of chunk 2 tells the Xterminator (clear) from the
- *            DualControl (set).
- *          - The GamePad Pro format was checked against the direct reader in
- *            Gravis' grip.vxd. That reader wants the same frame twice in a
- *            row, and gives up after 128 reads with no clock edge. Its button
- *            names and the README's note that Start overrides Select are also
- *            followed here.
- *          - The other models follow the Linux grip driver only; the packets
- *            were not found in the Gravis software looked at so far.
+ *            payload and a 4-bit check. The transmitter follows each chunk
+ *            with two data-only transitions while the clock remains low.
+ *          - The NT driver identifies models from chunk 2 payload bits 4-7:
+ *            0xf is BlackHawk, 0xc or 0xe is Dual Control, and values with
+ *            bits 6-7 not both set are Xterminator Digital. 0xd selects
+ *            an additional model not implemented by this device.
+ *          - The GamePad Pro marker and control-bit positions match the NT
+ *            driver's separate 24-sample parser. Manual VM testing by the
+ *            user reports no GamePad Pro issues.
+ *          - The four-chunk framing, check nibble, and model classification
+ *            were cross-checked against Gravis' Windows NT driver.
  *          - The bit rates are estimates inside those timeouts, and Linux's
  *            limits of 200us per clock on the GamePad Pro and 64us per edge
  *            on the others.
@@ -161,15 +159,17 @@ grip_build_payload(const joystick_state_t *state, int mode, int chunk)
                                (grip_axis6(state->axis[mode == GRIP_MODE_BD ? 2 : 4]) << 8));
             if (mode == GRIP_MODE_XT)
                 data |= (uint16_t) grip_hat_bits(state->pov[1], 4);
+            else if (mode == GRIP_MODE_BD)
+                data |= 0x00f0;
             else if (mode == GRIP_MODE_DC)
-                data |= 0x0010;
+                data |= 0x00c0;
             break;
 
         case 3: {
             int button_count = mode == GRIP_MODE_BD ? 5 : mode == GRIP_MODE_XT ? 11 : 9;
             int first_bit = mode == GRIP_MODE_BD ? 4 : 3;
 
-            /* Anything but a Blackhawk identifies itself here. */
+            /* Retain the existing chunk-3 bit; model ID is in chunk 2. */
             if (mode != GRIP_MODE_BD)
                 data |= 1;
             for (int i = 0; i < button_count; i++)
