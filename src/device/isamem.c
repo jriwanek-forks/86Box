@@ -162,6 +162,7 @@
 #define RAM_TOPMEM             (640 << 10)  /* end of low memory */
 #define RAM_UMAMEM             (384 << 10)  /* size of upper memory block */
 #define RAM_UMATOP             (960 << 10)  /* end of usable upper memory (generic XT) */
+#define RAM_EXTMEM             (1024 << 10) /* start of extended memory */
 
 #define IBM_BASE_MEM           (128 << 10)  /* size of IBM 128K/640K adapter base memory */
 #define EV159_BASE_MEM         (128 << 10)  /* size of EV-159 base memory in cs8220 mode */
@@ -1260,7 +1261,7 @@ isamem_init(const device_t *info)
             /* Keep the memory expansion bank below 15.5MB. */
             if ((dev->start_addr + dev->total_size) > 15872) {
                 dev->total_size = 15872 - dev->start_addr;
-                isamem_log("ISAMEM: memory size clamped to %iKB\n", dev->total_size);
+                isamem_log(dev->log, "memory size clamped to %iKB\n", dev->total_size);
             }
             tot             = dev->total_size;
             dev->flags |= FLAG_WIDE;
@@ -1272,7 +1273,7 @@ isamem_init(const device_t *info)
             /* Keep the memory expansion bank below 15.5MB. */
             if ((dev->start_addr + dev->total_size) > 15872) {
                 dev->total_size = 15872 - dev->start_addr;
-                isamem_log("ISAMEM: memory size clamped to %iKB\n", dev->total_size);
+                isamem_log(dev->log, "memory size clamped to %iKB\n", dev->total_size);
             }
             basemem         = device_get_config_int("basemem");
             tot             = dev->total_size;
