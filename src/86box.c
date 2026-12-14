@@ -2123,6 +2123,8 @@ pc_reset_hard_init(void)
     /* The PC Card controller and its cards, if fitted. */
     pcmcia_reset();
 
+    gameport_card_reset();
+
     /* Initialize the Voodoo cards here inorder to minimize
        the chances of the SCSI controller ending up on the bridge. */
     video_voodoo_init();
@@ -2133,8 +2135,10 @@ pc_reset_hard_init(void)
 #endif
 
     /* installs first game port if no device provides one, must be late */
-    if (joystick_type[0])
-        gameport_update_joystick_type(0);
+    for (uint8_t gp = 0; gp < GAMEPORT_MAX; gp++) {
+        if (joystick_type[gp])
+            gameport_update_joystick_type(gp);
+    }
 
     ui_sb_update_panes();
 

@@ -179,6 +179,19 @@ extern void  gameport_remap_alt(void *priv, uint16_t address, uint8_t len);
 extern void  gameport_set_decode(void *priv, int read_enabled, int write_enabled);
 extern void *gameport_add(const device_t *gameport_type);
 
+/* The game port cards: none, automatic (a standalone game port when
+   nothing else provides one), or a card. */
+#define GAMEPORT_CARD_AUTO 1
+extern int             gameport_card_type;
+extern void            gameport_card_reset(void);
+extern const device_t *gameport_card_get_device(int card);
+extern const char     *gameport_card_get_internal_name(int card);
+extern int             gameport_card_get_from_internal_name(const char *s);
+extern int             gameport_card_has_config(int card);
+extern const device_t  gameport_card_device;
+extern const device_t  gameport_card_208_device;
+extern const device_t  gameport_card_pnp_device;
+
 // Paddle Controllers
 extern const joystick_t joystick_generic_paddle;
 

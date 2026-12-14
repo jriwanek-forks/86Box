@@ -9,6 +9,8 @@
 #include <QVariant>
 #include <QTableWidget>
 
+class QComboBox;
+
 namespace Ui {
 class SettingsInput;
 }
@@ -55,6 +57,11 @@ private:
     int                mouseType = 0;
     int                tabletType = 0;
     int                joystickType = 0;
+    int                joystick2Type = 0;
+    int                gameport_card_config_changed = 0;
+
+    void fillJoysticks(QComboBox *cbox, int current);
+    void joystickChosen(int gameport);
 
     int                machineId = 0;
 

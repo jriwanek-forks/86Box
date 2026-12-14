@@ -15,6 +15,7 @@
 #include <QDebug>
 #include <QKeySequence>
 #include <QMessageBox>
+#include <QSignalBlocker>
 #include <string>
 
 extern "C" {
@@ -44,6 +45,8 @@ extern MainWindow *main_window;
 
 joystick_state_t      org_joystick_state[GAMEPORT_MAX][MAX_JOYSTICKS];
 
+static void updateJoystickConfig(int type, uint8_t gameport_nr, int joystick_nr, QWidget *parent);
+
 SettingsInput::SettingsInput(QWidget *parent)
     : QWidget(parent)
     , ui(new Ui::SettingsInput)
@@ -69,10 +72,29 @@ SettingsInput::SettingsInput(QWidget *parent)
              memcpy(&(org_joystick_state[i][j]), &(joystick_state[i][j]), sizeof(joystick_state_t));
     }
 
-    keyboardType = keyboard_type;
-    mouseType    = mouse_type;
-    tabletType   = tablet_type;
-    joystickType = joystick_type[0];
+    keyboardType  = keyboard_type;
+    mouseType     = mouse_type;
+    tabletType    = tablet_type;
+    joystickType  = joystick_type[0];
+    joystick2Type = joystick_type[1];
+
+    QPushButton *joystick1Buttons[] = {
+        ui->pushButtonJoystick11, ui->pushButtonJoystick12,
+        ui->pushButtonJoystick13, ui->pushButtonJoystick14
+    };
+    for (int i = 0; i < 4; i++) {
+        connect(joystick1Buttons[i], &QPushButton::clicked, this, [this, i]() {
+            updateJoystickConfig(ui->comboBoxJoystick1->currentData().toInt(), 1, i, this);
+        });
+    }
+    connect(ui->comboBoxJoystick1, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this](int) { joystickChosen(1); });
+    connect(ui->comboBoxGameportCard, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this](int) {
+        const int card = ui->comboBoxGameportCard->currentData().toInt();
+        ui->pushButtonConfigureGameportCard->setEnabled((card > GAMEPORT_CARD_AUTO) && gameport_card_has_config(card));
+    });
+    connect(ui->pushButtonConfigureGameportCard, &QPushButton::clicked, this, [this]() {
+        gameport_card_config_changed |= DeviceConfig::ConfigureDevice(gameport_card_get_device(ui->comboBoxGameportCard->currentData().toInt()));
+    });
 
     onCurrentMachineChanged(machine);
 }
@@ -131,9 +153,14 @@ SettingsInput::changed()
     has_changed |= tablet_config_changed;
 
     has_changed |= (joystick_type[0] != ui->comboBoxJoystick0->currentData().toInt());
+    has_changed |= (joystick_type[1] != ui->comboBoxJoystick1->currentData().toInt());
+    has_changed |= (gameport_card_type != ui->comboBoxGameportCard->currentData().toInt());
+    has_changed |= gameport_card_config_changed;
 
-    for (int i = 0; i < 4; i++)
-        has_changed |= has_joystick_state_changed(0, i);
+    for (int gp = 0; gp < GAMEPORT_MAX; gp++) {
+        for (int i = 0; i < 4; i++)
+            has_changed |= has_joystick_state_changed(gp, i);
+    }
 
     if (has_changed)
         return SETTINGS_CHANGED | SETTINGS_REQUIRE_HARD_RESET;
@@ -159,7 +186,9 @@ SettingsInput::save(int soft)
     mouse_type    = ui->comboBoxMouse->currentData().toInt();
     tablet_type   = ui->comboBoxTablet->currentData().toInt();
 
-    joystick_type[0] = ui->comboBoxJoystick0->currentData().toInt();
+    joystick_type[0]   = ui->comboBoxJoystick0->currentData().toInt();
+    joystick_type[1]   = ui->comboBoxJoystick1->currentData().toInt();
+    gameport_card_type = ui->comboBoxGameportCard->currentData().toInt();
 }
 
 void
@@ -278,24 +307,52 @@ SettingsInput::onCurrentMachineChanged(int machineId)
     ui->comboBoxTablet->setCurrentIndex(selectedRow);
 
     // Joysticks
-    int         i             = 0;
-    const char *joyName       = joystick_get_name(i);
-    auto       *joystickModel = ui->comboBoxJoystick0->model();
-    removeRows                = joystickModel->rowCount();
-    selectedRow               = 0;
-    Models::Batch joystickRows(joystickModel);
-    while (joyName) {
-        int row = joystickRows.add(tr(joyName).toUtf8().data(), i);
-        scJoystick0->addDevice(nullptr, tr(joyName));
-        if (i == curJoystickType)
-            selectedRow = row - removeRows;
+    for (int i = 0; joystick_get_name(i) != nullptr; i++)
+        scJoystick0->addDevice(nullptr, tr(joystick_get_name(i)));
+    fillJoysticks(ui->comboBoxJoystick0, curJoystickType);
+    fillJoysticks(ui->comboBoxJoystick1, joystick2Type);
 
-        ++i;
-        joyName = joystick_get_name(i);
+    // The game port card: those the machine takes
+    const int card = ui->comboBoxGameportCard->count() ? ui->comboBoxGameportCard->currentData().toInt() : gameport_card_type;
+    ui->comboBoxGameportCard->clear();
+    for (int c = 0; gameport_card_get_device(c) != nullptr; c++) {
+        const device_t *dev = gameport_card_get_device(c);
+        if ((c > GAMEPORT_CARD_AUTO) && !device_is_valid(dev, machineId))
+            continue;
+        ui->comboBoxGameportCard->addItem((c > GAMEPORT_CARD_AUTO) ? DeviceConfig::DeviceName(dev, dev->internal_name, 1) : tr(dev->name), c);
+        if (c == card)
+            ui->comboBoxGameportCard->setCurrentIndex(ui->comboBoxGameportCard->count() - 1);
     }
-    joystickRows.commit();
-    joystickModel->removeRows(0, removeRows);
-    ui->comboBoxJoystick0->setCurrentIndex(selectedRow);
+}
+
+void
+SettingsInput::fillJoysticks(QComboBox *cbox, int current)
+{
+    QSignalBlocker blocked(cbox);
+    cbox->clear();
+    for (int i = 0; joystick_get_name(i) != nullptr; i++) {
+        cbox->addItem(tr(joystick_get_name(i)), i);
+        if (i == current)
+            cbox->setCurrentIndex(cbox->count() - 1);
+    }
+    blocked.unblock();
+    joystickChosen((cbox == ui->comboBoxJoystick0) ? 0 : 1);
+}
+
+/* A joystick chosen for a game port: its sticks' buttons. */
+void
+SettingsInput::joystickChosen(int gameport)
+{
+    const int joystickId = ((gameport == 0) ? ui->comboBoxJoystick0 : ui->comboBoxJoystick1)->currentData().toInt();
+    for (int i = 0; i < MAX_JOYSTICKS; ++i) {
+        auto *btn = findChild<QPushButton *>(QString("pushButtonJoystick%1%2").arg(gameport).arg(i + 1));
+        if (btn != nullptr)
+            btn->setEnabled(joystick_get_max_joysticks(joystickId) > i);
+    }
+    if (gameport == 0)
+        joystickType = joystickId;
+    else
+        joystick2Type = joystickId;
 }
 
 void
@@ -331,15 +388,8 @@ SettingsInput::on_comboBoxTablet_currentIndexChanged(int index)
 void
 SettingsInput::on_comboBoxJoystick0_currentIndexChanged(int index)
 {
-    int joystickId = ui->comboBoxJoystick0->currentData().toInt();
-    for (int i = 0; i < MAX_JOYSTICKS; ++i) {
-        auto *btn = findChild<QPushButton *>(QString("pushButtonJoystick0%1").arg(i + 1));
-        if (btn == nullptr)
-            continue;
-
-        btn->setEnabled(joystick_get_max_joysticks(joystickId) > i);
-    }
-    joystickType = joystickId;
+     if (index >= 0)
+        joystickChosen(0);
 }
 
 void
