@@ -83,6 +83,9 @@ struct nmc93cxx_eeprom_t {
     bool di_state;
     /* READY/BUSY status during a programming operation */
     bool is_busy;
+    bool image_loaded;
+    bool save_on_change;
+    bool modified;
     /* Internal device state */
     EepromState state;
     /* Accumulator of command+address bits */
@@ -309,8 +312,11 @@ nmc93cxx_eeprom_init(const device_t *info)
         /* A short file leaves the rest of the part as calloc left it:
            only a read that filled every cell counts as an image. */
         fill_default = fread(dev->array_data, (size_t) dev->data_bits / 8, dev->cells, fp) != dev->cells;
+        if (fill_default)
+            log_warning(dev->log, "EEPROM: incomplete image %s; using defaults\n", dev->filename);
         fclose(fp);
     }
+    dev->image_loaded = !fill_default;
     if (fill_default && params_details->default_content) {
         memcpy(dev->array_data, params_details->default_content, (size_t) dev->cells * ((size_t) dev->data_bits / 8));
     }
@@ -341,6 +347,7 @@ nmc93cxx_eeprom_cell_read(nmc93cxx_eeprom_t *dev, uint32_t address)
 static void
 nmc93cxx_eeprom_cell_write(nmc93cxx_eeprom_t *dev, uint32_t address, uint32_t data)
 {
+    dev->modified = true;
     if (dev->data_bits == 16) {
         dev->array_data[address] = data;
     } else {
@@ -668,13 +675,26 @@ static void
 nmc93cxx_eeprom_close(void *priv)
 {
     nmc93cxx_eeprom_t *dev = priv;
-    FILE              *fp  = nvr_fopen(dev->filename, "wb");
-    if (fp) {
-        fwrite(dev->array_data, dev->data_bits / 8, dev->cells, fp);
-        fclose(fp);
+    if (!dev->save_on_change || dev->modified) {
+        FILE *fp = nvr_fopen(dev->filename, "wb");
+        if (fp) {
+            if (fwrite(dev->array_data, dev->data_bits / 8, dev->cells, fp) != dev->cells)
+                log_warning(dev->log, "EEPROM: failed to write image %s\n", dev->filename);
+            if (fclose(fp))
+                log_warning(dev->log, "EEPROM: failed to close image %s\n", dev->filename);
+        } else
+            log_warning(dev->log, "EEPROM: unable to open image %s for writing\n", dev->filename);
     }
     log_close(dev->log);
     free(dev);
+}
+
+bool
+nmc93cxx_eeprom_save_on_change(nmc93cxx_eeprom_t *dev)
+{
+    assert(dev != NULL);
+    dev->save_on_change = true;
+    return dev->image_loaded;
 }
 
 const uint16_t *

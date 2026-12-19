@@ -69,4 +69,8 @@ void nmc93cxx_eeprom_write(nmc93cxx_eeprom_t *dev, bool eecs, bool eesk, bool ee
 /* Returns pointer to the current EEPROM data array. */
 const uint16_t *nmc93cxx_eeprom_data(nmc93cxx_eeprom_t *dev);
 
+/* Only create or update the image after a guest programming operation.
+   Returns whether a complete image was loaded. */
+bool nmc93cxx_eeprom_save_on_change(nmc93cxx_eeprom_t *dev);
+
 extern const device_t nmc93cxx_device;

@@ -24,6 +24,7 @@
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdint.h>
+#include <stdbool.h>
 #include <stdlib.h>
 #include <string.h>
 #include <wchar.h>
@@ -33,6 +34,7 @@
 #include <86box/io.h>
 #include <86box/mem.h>
 #include <86box/log.h>
+#include <86box/nmc93cxx.h>
 #include <86box/isamem.h>
 #include <86box/plat_unused.h>
 #include "cpu.h"
@@ -99,10 +101,13 @@ typedef struct everex_t {
     uint16_t  index;
     uint8_t   bank;
     uint8_t   mode;
+    uint8_t   dma_channel;
+    uint8_t   dma_set[8];
     uint16_t  map[EV178_TABLE];
     ev_win_t  win[EV178_WINDOWS];
     uint8_t   first_ems;
     uint8_t   first_addr;
+    nmc93cxx_eeprom_t *eeprom;
 
     void     *log;
 } everex_t;
@@ -313,7 +318,8 @@ ev178_in(uint16_t port, void *priv)
             break;
         case 6: ret = dev->bank; break;
         case 7: ret = dev->mode; break;
-        case 13: ret = dev->first_ems; break;
+        case 8: ret = dev->dma_set[dev->dma_channel]; break;
+        case 13: ret = dev->first_ems | nmc93cxx_eeprom_read(dev->eeprom); break;
         case 14: ret = dev->first_addr; break;
     }
 
@@ -364,8 +370,40 @@ ev178_out(uint16_t port, uint8_t val, void *priv)
             } else
                 dev->mode = val & 0x0f;
             break;
+        case 8: dev->dma_channel = val & 7; break;
+        case 9: dev->dma_set[dev->dma_channel] = val & 3; break;
+        case 15:
+            nmc93cxx_eeprom_write(dev->eeprom, !!(val & 2), !!(val & 1), !!(val & 4));
+            break;
         default: break;
     }
+}
+
+static int
+ev178_eeprom_layout(const uint16_t *data, uint32_t *size, uint32_t *conv, uint32_t *ext, uint32_t *ext_start)
+{
+    /* EV178.EXE stores each serial word in the opposite byte order. */
+    uint16_t word1 = (uint16_t) ((data[1] << 8) | (data[1] >> 8));
+    uint16_t word2 = (uint16_t) ((data[2] << 8) | (data[2] >> 8));
+    uint32_t start = ((word1 >> 9) & 0x7f) * 128;
+    uint32_t total = ((word1 >> 1) & 0x7f) * 128;
+    uint32_t fill = start < 640 ? 640 - start : 0;
+
+    if (data[0] || (word2 > 3) ||
+        total < fill || total > (word2 + 1u) * 2048 ||
+        (!fill && start < 1024) ||
+        (start >= 1024 && start + total > 16384) ||
+        (fill && 1024 + total - fill > 16384))
+        return 0;
+    for (int i = 3; i < 48; i++)
+        if (data[i])
+            return 0;
+
+    *size = (word2 + 1u) * 2048;
+    *conv = fill;
+    *ext = total - fill;
+    *ext_start = fill ? 1024 : start;
+    return 1;
 }
 
 /* ---------------------------------------------------------------- */
@@ -377,6 +415,7 @@ everex_init(const device_t *info)
     everex_t *dev = (everex_t *) calloc(1, sizeof(everex_t));
     uint32_t  conv_kb;
     uint32_t  ext_kb;
+    uint32_t  ext_start;
     uint32_t  used;
 
     dev->log      = log_open("Everex");
@@ -387,8 +426,6 @@ everex_init(const device_t *info)
         dev->ram_size = 8192u << 10;
     }
     dev->wide     = is286 && (device_get_config_int("width") == 16);
-    dev->ram      = (uint8_t *) calloc(1, dev->ram_size);
-    dev->pages    = dev->ram_size / EV_PG;
 
     /* Conventional fill from the configured start up to 640 KB, then
        extended memory; both come from the start of board RAM. The EMS
@@ -397,12 +434,12 @@ everex_init(const device_t *info)
     conv_kb = (uint32_t) device_get_config_int("conv_start");
     conv_kb = (conv_kb && (conv_kb < 640)) ? (640 - conv_kb) : 0;
     ext_kb  = is286 ? (uint32_t) device_get_config_int("ext_size") : 0;
+    ext_start = (uint32_t) device_get_config_int("ext_start");
     if (((conv_kb + ext_kb) << 10) > dev->ram_size)
         ext_kb = (dev->ram_size >> 10) > conv_kb ? (dev->ram_size >> 10) - conv_kb : 0;
     if ((conv_kb << 10) > dev->ram_size)
         conv_kb = dev->ram_size >> 10;
     if ((dev->type == EV_178) && ext_kb) {
-        uint32_t ext_start = (uint32_t) device_get_config_int("ext_start");
         uint32_t available = ext_start < 16384 ? 16384 - ext_start : 0;
 
         if (ext_kb > available) {
@@ -410,6 +447,46 @@ everex_init(const device_t *info)
             ext_kb = available;
         }
     }
+
+    if (dev->type == EV_178) {
+        int inst = device_get_instance();
+        char filename[128];
+        uint16_t defaults[64] = { 0 };
+        uint32_t start = conv_kb ? 640 - conv_kb : ext_start;
+        uint32_t size_kb = dev->ram_size >> 10;
+
+        uint16_t word1 = (uint16_t) (((start / 128) << 9) | 0x100 |
+                                     (((conv_kb + ext_kb) / 128) << 1));
+        defaults[1] = (uint16_t) ((word1 << 8) | (word1 >> 8));
+        defaults[2] = (uint16_t) ((size_kb / 2048 - 1) << 8);
+        defaults[63] = 0x7801;
+        snprintf(filename, sizeof(filename), "nmc93cxx_eeprom_ev178_%d.nvr", inst);
+        nmc93cxx_eeprom_params_t params = {
+            .type = NMC_93C46_x16_64, .filename = filename, .default_content = defaults
+        };
+        dev->eeprom = device_add_inst_params(&nmc93cxx_device, inst, &params);
+        if (dev->eeprom == NULL) {
+            log_warning(dev->log, "EV-178: unable to initialize EEPROM\n");
+            log_close(dev->log);
+            free(dev);
+            return NULL;
+        }
+        if (nmc93cxx_eeprom_save_on_change(dev->eeprom)) {
+            uint32_t stored_size, stored_conv, stored_ext, stored_start;
+
+            if (ev178_eeprom_layout(nmc93cxx_eeprom_data(dev->eeprom), &stored_size,
+                                    &stored_conv, &stored_ext, &stored_start)) {
+                dev->ram_size = stored_size << 10;
+                conv_kb = stored_conv;
+                ext_kb = is286 ? stored_ext : 0;
+                ext_start = stored_start;
+            } else
+                log_warning(dev->log, "EV-178: invalid EEPROM layout; using device settings\n");
+        }
+    }
+
+    dev->ram   = (uint8_t *) calloc(1, dev->ram_size);
+    dev->pages = dev->ram_size / EV_PG;
     used = 0;
 
     if (conv_kb) {
@@ -419,10 +496,8 @@ everex_init(const device_t *info)
         used += conv_kb << 10;
     }
     if (ext_kb) {
-        uint32_t ext_start = (uint32_t) device_get_config_int("ext_start") << 10;
-
-        ev_win_add(dev, &dev->ext, ext_start, ext_kb << 10);
-        ev_win_set(&dev->ext, ext_start, dev->ram + used);
+        ev_win_add(dev, &dev->ext, ext_start << 10, ext_kb << 10);
+        ev_win_set(&dev->ext, ext_start << 10, dev->ram + used);
         isa_mem_size += ext_kb;
         used += ext_kb << 10;
     }
@@ -465,7 +540,7 @@ everex_init(const device_t *info)
         /* No linear allocation must not report 640 KB: EMM 4.05 treats that
            boundary as a zero-iteration LOOP and overwrites its own memory. */
         uint32_t first_addr = conv_kb ? 640 - conv_kb :
-                              ext_kb ? (uint32_t) device_get_config_int("ext_start") : 1024;
+                              ext_kb ? ext_start : 1024;
         dev->base = (uint16_t) device_get_config_hex16("base");
         if ((dev->base & 0x00ff) != 0xa0 || (dev->base < 0x32a0) ||
             (dev->base > 0x3fa0) || (dev->base == 0x34a0) ||
@@ -476,8 +551,7 @@ everex_init(const device_t *info)
         if (conv_kb && ext_kb && (dev->ext.addr != 0x100000))
             log_warning(dev->log, "EV-178: EMM expects extended memory at 1024 KB when base memory is filled\n");
 
-        /* AD and AE report counts and addresses in 128 KB units, shifted
-           left by one. The setup utility's EEPROM protocol is not emulated. */
+        /* AD and AE report counts and addresses in 128 KB units, shifted left by one. */
         dev->first_ems  = (uint8_t) (((conv_kb + ext_kb) / 128) << 1);
         dev->first_addr = (uint8_t) ((first_addr / 128) << 1);
 
