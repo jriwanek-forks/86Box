@@ -41,6 +41,14 @@ enum iab_type {
     IAB_NTYPES
 };
 
+/* Variant of IAB_286 that no shipping board is known to match.  It exists
+   only to satisfy probe entry 1 of the 1987 EMMIAB.SYS. */
+enum iab_variant {
+    IAB_VAR_NONE = 0,
+    IAB_VAR_REG16   /* 1987 type 1: registers at (vb<<14)|(slot<<12),
+                       bit 0 reads back set.  Experimental.              */
+};
+
 #define IAB_PAGE       0x4000u
 #define IAB_BANK_PAGES 128u
 #define IAB_BANK_SIZE  (IAB_BANK_PAGES * IAB_PAGE) /* 2 MB */
@@ -55,6 +63,8 @@ typedef struct iab_core {
     uint32_t ram_kb;       /* installed RAM */
     int      at_mode;      /* 1 = AT/16-bit (no PC selection plug)  */
     int      piggy6;       /* Plus 8 only: 6 MB piggyback attached   */
+    int      piggy2;       /* Plus 8 only: 2 MB piggyback (drivers reject it) */
+    int      variant;      /* IAB_286 only: enum iab_variant          */
     uint16_t sw_iobase;    /* DIP-switch boards: I/O address (2x8h)  */
     uint32_t sw_conv_start_kb; /* 0 = no conventional memory */
     uint32_t sw_ext_start_kb, sw_ext_size_kb;
@@ -133,7 +143,8 @@ static uint32_t iab_frame_seg(const iab_core_t *c)
         return 0xC400 + (f & 7) * 0x400;
     if (f == 0)
         return 0;
-    if (c->at_mode) {
+    /* 1987 type 1 writes AT-style latch codes in every bus mode */
+    if (c->at_mode || c->variant == IAB_VAR_REG16) {
         if (f > 5) return 0;
         return 0xC000 + (f - 1) * 0x400;
     }
@@ -388,9 +399,10 @@ static int iab_core_init(iab_core_t *c)
     switch (c->type) {
         case IAB_PC: case IAB_PSPC: c->nbanks = 1; break;
         case IAB_AT: case IAB_PSAT: c->nbanks = 2; c->at_mode = 1; break;
-        case IAB_PLUS8: c->nbanks = c->piggy6 ? 7 : 4; break;
+        case IAB_PLUS8: c->nbanks = c->piggy6 ? 7 : (c->piggy2 ? 5 : 4); break;
         default: c->nbanks = 4; break;
     }
+    if (c->type != IAB_286) c->variant = IAB_VAR_NONE;
     if (c->ram_kb > (uint32_t) c->nbanks * 2048) c->ram_kb = (uint32_t) c->nbanks * 2048;
     if (c->type < IAB_286 && !iab_switch_config_valid(c)) return -1;
     c->ram_size = c->ram_kb * 1024;
@@ -445,6 +457,7 @@ static uint8_t iab_status9(const iab_core_t *c)
 {
     uint8_t v = c->at_mode ? 0x20 : 0x00;
     if (c->type == IAB_PLUS8 && c->piggy6) v |= 0x10;
+    if (c->type == IAB_PLUS8 && c->piggy2) v |= 0x08;
     if (c->type == IAB_MMC) v |= 0x18;
     return v;
 }
@@ -490,8 +503,18 @@ static uint8_t iab_io_read(iab_core_t *c, uint16_t port, int *hit)
     if (c->type == IAB_286) {
         if (port & 0x0C00) return 0xff;
         int bank = (port >> 12) & 3;
-        if (l == 0) { *hit = 1; return (uint8_t) ((c->en[bank][pos] << 7) | c->lo7[pos]); }
-        if (l == 1) { *hit = 1; return (uint8_t) (0xDF | (c->at_mode ? 0x20 : 0)); }
+        if (l == 0) {
+            *hit = 1;
+            if (c->variant == IAB_VAR_REG16) {
+                int vb = port >> 14, slot = (port >> 12) & 3;
+                return (uint8_t) ((c->en[vb][slot] << 7) | c->lo7[slot] | 1);
+            }
+            return (uint8_t) ((c->en[bank][pos] << 7) | c->lo7[pos]);
+        }
+        if (l == 1) {
+            *hit = 1;
+            return (uint8_t) (0xDF | (c->at_mode ? 0x20 : 0));
+        }
         if (pos == 3 && bank == 0 && l >= 4 && l <= 6) { *hit = 1; return iab_eep_io(c, l, 0, 0); }
         return 0xff;
     }
@@ -537,7 +560,9 @@ static void iab_io_write(iab_core_t *c, uint16_t port, uint8_t val, int *hit)
         if (port & 0x0C00) return;
         int bank = (port >> 12) & 3;
         if (l == 0) {
-            *hit = 1; c->lo7[pos] = val & 0x7f; c->en[bank][pos] = val >> 7; iab_ev(c, IAB_EV_MAP); return;
+            int vb = bank, slot = pos;
+            if (c->variant == IAB_VAR_REG16) { vb = port >> 14; slot = (port >> 12) & 3; }
+            *hit = 1; c->lo7[slot] = val & 0x7f; c->en[vb][slot] = val >> 7; iab_ev(c, IAB_EV_MAP); return;
         }
         if (pos == 3 && bank == 0 && l >= 4 && l <= 6) { *hit = 1; iab_eep_io(c, l, 1, val); }
         return;

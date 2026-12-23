@@ -358,7 +358,13 @@ iab_init(const device_t *info)
     c->type   = (int) info->local;
     c->ram_kb = (uint32_t) device_get_config_int("size");
     if (c->type == IAB_PLUS8)
-        c->piggy6 = device_get_config_int("piggyback");
+    {
+        int piggy = device_get_config_int("piggyback");
+        c->piggy6 = (piggy == 1);
+        c->piggy2 = (piggy == 2);
+    }
+    if (c->type == IAB_286)
+        c->variant = device_get_config_int("variant");
     if ((c->type == IAB_AT) || (c->type == IAB_PSAT))
         c->at_mode = 1;
     else if ((c->type == IAB_PC) || (c->type == IAB_PSPC))
@@ -666,6 +672,21 @@ static const device_config_t iab_psat_config[] = {
 
 static const device_config_t iab_286_config[] = {
     IAB_CFG_SIZE(2048, 8192),
+    {
+        .name           = "variant",
+        .description    = "Register variant",
+        .type           = CONFIG_SELECTION,
+        .default_string = NULL,
+        .default_int    = 0,
+        .file_filter    = NULL,
+        .spinner        = { 0 },
+        .selection      = {
+            { .description = "Above Board 286",                      .value = IAB_VAR_NONE   },
+            { .description = "1987 driver type 1 (experimental)",    .value = IAB_VAR_REG16  },
+            { .description = ""                                                              }
+        },
+        .bios           = { { 0 } }
+    },
     IAB_CFG_EEPROM_BASE,
     IAB_CFG_WIDTH,
     IAB_CFG_EEPROM_DEFAULTS,
@@ -699,13 +720,18 @@ static const device_config_t iab_plus8_config[] = {
     IAB_CFG_SIZE(8192, 14336),
     {
         .name           = "piggyback",
-        .description    = "6MB Piggyback Option",
-        .type           = CONFIG_BINARY,
+        .description    = "Piggyback Option",
+        .type           = CONFIG_SELECTION,
         .default_string = NULL,
         .default_int    = 0,
         .file_filter    = NULL,
         .spinner        = { 0 },
-        .selection      = { { 0 } },
+        .selection      = {
+            { .description = "None",                          .value = 0 },
+            { .description = "6MB",                           .value = 1 },
+            { .description = "2MB (rejected by the drivers)", .value = 2 },
+            { .description = ""                                         }
+        },
         .bios           = { { 0 } }
     },
     IAB_CFG_EEPROM_BASE,
