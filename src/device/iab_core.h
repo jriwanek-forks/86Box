@@ -118,6 +118,24 @@ static inline int iab_alias_a(const iab_core_t *c) { return c->type == IAB_PSPC 
 
 static void iab_ev(iab_core_t *c, int ev) { if (c->event) c->event(c->ctx, ev); }
 
+/*
+ * EEPROM fields as decoded by SETBOARD 1.60:
+ *   word 00h: b6 serial 1 on, b8..7 its address; b11 serial 2 on,
+ *             b13..12 its address (2E8, 2F8, 3E8, 3F8);
+ *             b5..4 parallel port (0 off, 1 378h, 2 278h)
+ *   word 01h: b15..14 conventional fill, b12..10 I/O address,
+ *             b9..5 extended start, b4..0 extended last block (512 KB)
+ *   word 03h: b14..13 start, b12..11 end, in 128 KB steps
+ *   word 06h: b0 set = no 128 KB steps
+ *   08h..12h: serial number; 13h: its CRC
+ *   1Ah..23h: 20-byte text field (no utility calls its access routines)
+ *   word 3Fh: high byte AAh = valid, b3..1 bus type
+ *
+ * Detection codes reported by SETBOARD 1.60 (AT / PC): /PC 1, PS/PC 3,
+ * /AT 2, PS/AT 4, 286 6/5, Plus rev 1 8/7, rev 2 10/9, Plus 8 12/11,
+ * MMC 14/13.
+ */
+
 /* Virtual-board (bank) offsets, EMMAB8 init 8B46h */
 static const uint16_t iab_bank_off[8] = { 0x0000, 0x2000, 0x1000, 0x3000, 0x0400, 0x2400, 0x1400, 0x3400 };
 static const uint16_t iab_io_codes[8] = { 0x208, 0x218, 0x248, 0x258, 0x268, 0x2A8, 0x2B8, 0x2E8 };
