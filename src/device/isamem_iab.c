@@ -204,6 +204,17 @@ iab_update_windows(iab_t *dev)
     }
 }
 
+/* Give system-board RAM back when a linear mapping goes away. */
+static void
+iab_release_linear(mem_mapping_t *map, const iab_lin_t *l, uint32_t len)
+{
+    mem_mapping_disable(map);
+    for (uint32_t a = l->base; a < l->base + len; a += 0x4000) {
+        if (a < (mem_size << 10))
+            mem_set_mem_state(a, 0x4000, MEM_READ_INTERNAL | MEM_WRITE_INTERNAL);
+    }
+}
+
 static void
 iab_update_linear(iab_t *dev)
 {
@@ -211,14 +222,13 @@ iab_update_linear(iab_t *dev)
     iab_lin_t  *l = iab_lin[dev->inst];
 
     if (dev->ext_on) {
-        mem_mapping_disable(&dev->ext_mapping);
+        iab_release_linear(&dev->ext_mapping, &l[0], dev->ext_on);
         dev->ext_on = 0;
     }
     if (dev->conv_on) {
-        mem_mapping_disable(&dev->conv_mapping);
+        iab_release_linear(&dev->conv_mapping, &l[1], dev->conv_on);
         dev->conv_on = 0;
     }
-
     if (c->ext_len && is286) {
         l[0].base = c->ext_base;
         l[0].ptr  = c->ext_ptr;
@@ -226,7 +236,7 @@ iab_update_linear(iab_t *dev)
         mem_mapping_set_exec(&dev->ext_mapping, c->ext_ptr);
         mem_set_mem_state(c->ext_base, c->ext_len, MEM_READ_EXTERNAL | MEM_WRITE_EXTERNAL);
         mem_mapping_enable(&dev->ext_mapping);
-        dev->ext_on = 1;
+        dev->ext_on = c->ext_len;
         iab_log(dev->log, "IAB: extended memory %05X-%05X\n", c->ext_base, c->ext_base + c->ext_len - 1);
     }
     if (c->conv_len) {
@@ -236,7 +246,7 @@ iab_update_linear(iab_t *dev)
         mem_mapping_set_exec(&dev->conv_mapping, c->conv_ptr);
         mem_set_mem_state(c->conv_base, c->conv_len, MEM_READ_EXTERNAL | MEM_WRITE_EXTERNAL);
         mem_mapping_enable(&dev->conv_mapping);
-        dev->conv_on = 1;
+        dev->conv_on = c->conv_len;
         iab_log(dev->log, "IAB: conventional fill %05X-%05X\n", c->conv_base, c->conv_base + c->conv_len - 1);
     }
 }
@@ -406,6 +416,15 @@ iab_init(const device_t *info)
         iab_log(dev->log, "IAB: AT-configured board in an 8-bit system\n");
     }
 
+    /* Set up the core before any mapping is registered, so that a failure
+       cannot leave mappings pointing at freed memory. The event callback
+       is attached afterwards. */
+    if (iab_core_init(c) != 0) {
+        log_close(dev->log);
+        free(dev);
+        return NULL;
+    }
+
     for (int i = 0; i < IAB_NWIN; i++) {
         iab_win_t *w = &dev->win[i];
 
@@ -429,11 +448,8 @@ iab_init(const device_t *info)
 
     c->event = iab_event;
     c->ctx   = dev;
-    if (iab_core_init(c) != 0) {
-        log_close(dev->log);
-        free(dev);
-        return NULL;
-    }
+    iab_event(dev, IAB_EV_IO);
+    iab_event(dev, IAB_EV_MAP);
     iab_update_linear(dev);
 
     if (c->ext_len && is286)
