@@ -25,9 +25,9 @@
  * TODO:    The serial and parallel ports of the I/O models (Plus I/O,
  *          Plus 8 I/O, PS/286) and the PS/PC / PS/AT ports are not
  *          emulated: EEPROM word 14h (capabilities) stays 0, so SETBOARD
- *          treats every board as port-less. The word 0/14h bit layout
- *          needed for them is in iab_core.h. Bus and RAM speed bits
- *          (words 0 and 3Fh) are stored but have no effect.
+ *          treats every board as port-less. SETBOARD 1.60 reads the port
+ *          settings from word 0 (see iab_core.h). Bus speed (word 3Fh) is
+ *          stored but has no effect.
  *
  * Authors: Jasmine Iwanek, <jriwanek@gmail.com>
  *
@@ -95,8 +95,8 @@ typedef struct iab_t {
 
     mem_mapping_t ext_mapping;
     mem_mapping_t conv_mapping;
-    int           ext_on;
-    int           conv_on;
+    uint32_t      ext_on;  /* mapped length, 0 = off */
+    uint32_t      conv_on; /* mapped length, 0 = off */
 
     int           diag_hack;
     void         *log;
@@ -333,6 +333,9 @@ iab_eep_save(iab_t *dev)
  * page tests and treats bit 6 as a hard failure. On an AT nothing claims
  * that port, it reads FFh and every bank looks bad. Only needed to run a
  * PC-mode board in an AT-class machine.
+ *
+ * EMM 4.0 Rev D reads port 62h only when it classes the machine as a PC,
+ * and reads port 61h on an AT, so it should not need this.
  */
 static uint8_t
 iab_diag_in(UNUSED(uint16_t port), UNUSED(void *priv))
