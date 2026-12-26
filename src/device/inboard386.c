@@ -473,7 +473,12 @@ inboard386_apply_rom_prefetch(const inboard386_t *dev)
 static void
 inboard386_apply_rom_shadow(inboard386_t *dev)
 {
-    if (dev->rom_shadow_enabled) {
+    if (!dev->is_xt) {
+        /* The fixed 0x5E0000/0x5F0000 reserved windows belong to the XT
+           memory layout. On the AT variant these are ordinary extended RAM. */
+        mem_mapping_disable(&dev->bios_shadow_alias_mapping);
+        mem_mapping_disable(&dev->video_shadow_alias_mapping);
+    } else if (dev->rom_shadow_enabled) {
         mem_mapping_disable(&dev->bios_shadow_alias_mapping);
         mem_mapping_disable(&dev->video_shadow_alias_mapping);
     } else {
@@ -777,8 +782,10 @@ inboard386_reset(void *priv)
        address after the first reset. Explicit re-enable here, every reset, fixes it for good
        instead of relying on another device's incidental side effect. */
     mem_mapping_enable(&dev->bios_shadow_mapping);
-    mem_mapping_enable(&dev->bios_shadow_alias_mapping);
-    mem_mapping_enable(&dev->video_shadow_alias_mapping);
+    if (dev->is_xt) {
+        mem_mapping_enable(&dev->bios_shadow_alias_mapping);
+        mem_mapping_enable(&dev->video_shadow_alias_mapping);
+    }
 
     /* The card reserves only 128 KB of its first megabyte (the two shadow windows), not
        the whole 640 KB-1 MB hole, so the other 256 KB is extended memory: Intel's manual
@@ -919,21 +926,25 @@ inboard386_init(const device_t *info)
        RAM address never is). Confirmed live: with MEM_MAPPING_INTERNAL here, every write to this
        range silently landed nowhere (read back as 0xFF, 86Box's "no mapping at all" default)
        regardless of mem_mapping_enable() being re-asserted every reset. */
-    mem_mapping_add(&dev->bios_shadow_alias_mapping, INBOARD_SHADOW_ALIAS, 0x10000,
-                     inboard386_bios_alias_read, NULL, NULL,
-                     inboard386_bios_shadow_write, NULL, NULL,
-                     dev->bios_shadow_ram, 0, dev);
-    mem_mapping_enable(&dev->bios_shadow_alias_mapping);
+    if (dev->is_xt) {
+        mem_mapping_add(&dev->bios_shadow_alias_mapping, INBOARD_SHADOW_ALIAS, 0x10000,
+                         inboard386_bios_alias_read, NULL, NULL,
+                         inboard386_bios_shadow_write, NULL, NULL,
+                         dev->bios_shadow_ram, 0, dev);
+        mem_mapping_enable(&dev->bios_shadow_alias_mapping);
+    }
 
     /* Second half of the card's 128 KB reserved block. Without it, stock INBRDPC.SYS's
        extended-memory diagnostic reports `bad extended memory: 128k` - and because the driver
        rejects the entire pool over any bad block, `functional extended memory: 0k`, i.e. the
        user loses all extended memory. That is the original complaint in #7638. */
-    mem_mapping_add(&dev->video_shadow_alias_mapping, INBOARD_VIDEO_SHADOW_ALIAS, 0x10000,
-                     inboard386_video_shadow_read, NULL, NULL,
-                     inboard386_video_shadow_write, NULL, NULL,
-                     dev->video_shadow_ram, 0, dev);
-    mem_mapping_enable(&dev->video_shadow_alias_mapping);
+    if (dev->is_xt) {
+        mem_mapping_add(&dev->video_shadow_alias_mapping, INBOARD_VIDEO_SHADOW_ALIAS, 0x10000,
+                         inboard386_video_shadow_read, NULL, NULL,
+                         inboard386_video_shadow_write, NULL, NULL,
+                         dev->video_shadow_ram, 0, dev);
+        mem_mapping_enable(&dev->video_shadow_alias_mapping);
+    }
 
     /* The card does not decode A31, so anything at 0x80000000+ aliases straight back down
        onto its own RAM. This is not a guess: stock INBRDPC.SYS loads
