@@ -52,7 +52,7 @@ retrowave_log(void * priv, const char *fmt, ...)
 uint16_t
 retrowave_write_addr(void *priv, uint16_t port, uint8_t val)
 {
-    retrowave_t *dev = (retrowave_t *) priv;
+    retrowave_drv_t *dev = (retrowave_drv_t *) priv;
     uint16_t     addr = val;
 //    printf("writeaddr: 0x%08x 0x%02x\n", port, val);
 
@@ -71,7 +71,7 @@ retrowave_write_addr(void *priv, uint16_t port, uint8_t val)
 void
 retrowave_write_reg(void *priv, uint16_t reg, uint8_t val)
 {
-    retrowave_t *dev = (retrowave_t *) priv;
+    retrowave_drv_t *dev = (retrowave_drv_t *) priv;
 //    printf("writereg: 0x%08x 0x%02x\n", reg, val);
 
     uint8_t real_reg = reg & 0xff;
@@ -86,10 +86,7 @@ retrowave_write_reg(void *priv, uint16_t reg, uint8_t val)
 void *
 retrowave_86box_module_init(void)
 {
-    retrowave_t *dev;
-
-    dev = (retrowave_t *) malloc(sizeof(retrowave_t));
-    memset(dev, 0x00, sizeof(retrowave_t));
+    retrowave_drv_t *dev = (retrowave_drv_t *) calloc(1, sizeof(retrowave_drv_t));
 
     dev->opl3_port = 0;
 
@@ -102,7 +99,7 @@ retrowave_86box_module_init(void)
 void
 retrowave_close(void *priv)
 {
-    retrowave_t *dev = (retrowave_t *) priv;
+    retrowave_drv_t *dev = (retrowave_drv_t *) priv;
 
     free(dev);
 }
