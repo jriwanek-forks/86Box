@@ -35,6 +35,7 @@
 #include <86box/fdc_ext.h>
 #include <86box/hdc.h>
 #include <86box/ibm_5161.h>
+#include <86box/inboard386.h>
 #include <86box/nvr.h>
 #include <86box/port_6x.h>
 #define USE_SIO_DETECT
@@ -176,6 +177,42 @@ machine_at_ibmat_init(const machine_t *model)
 
     if (enable_5161)
         device_add(&ibm_5161_device);
+
+    return ret;
+}
+
+/* IBM AT with the Intel Inboard 386/AT accelerator. The motherboard remains
+   the discrete IBM AT platform (including its 8042 and AT interrupt/DMA
+   controllers); the Inboard supplies the replacement CPU and its own memory
+   timing/shadow controls. Keep this as a separate machine entry rather than
+   exposing the accelerator as a freely attachable ISA card: it replaces the
+   host CPU and changes the usable RAM configuration. */
+int
+machine_at_ibmat_inboard386_init(const machine_t *model)
+{
+    int         ret = 0;
+    uint8_t     enable_5161;
+    const char *fn[2];
+
+    if (!device_available(model->device))
+        return ret;
+
+    device_context(model->device);
+    enable_5161 = machine_get_config_int("enable_5161");
+    fn[0]       = device_get_bios_file(model->device, device_get_config_bios("bios"), 0);
+    fn[1]       = device_get_bios_file(model->device, device_get_config_bios("bios"), 1);
+    ret         = bios_load_interleaved(fn[0], fn[1], 0x000f0000, 65536, 0);
+    device_context_restore();
+
+    if (bios_only || !ret)
+        return ret;
+
+    machine_at_ibm_common_init(model);
+
+    if (enable_5161)
+        device_add(&ibm_5161_device);
+
+    device_add(&inboard386_at_device);
 
     return ret;
 }

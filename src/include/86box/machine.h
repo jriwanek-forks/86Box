@@ -590,6 +590,7 @@ extern int             machine_pc3086_init(const machine_t *);
 extern const device_t  ibmat_device;
 #endif
 extern int             machine_at_ibmat_init(const machine_t *);
+extern int             machine_at_ibmat_inboard386_init(const machine_t *);
 #ifdef EMU_DEVICE_H
 extern const device_t  ibmxt286_device;
 #endif

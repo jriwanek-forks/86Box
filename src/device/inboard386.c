@@ -73,7 +73,7 @@ int inboard386_present = 0;
 
 typedef struct inboard386_t {
     uint8_t is_xt;             /* XT-style (port 0xA0/0x60) vs AT-style (port 0x674) card */
-    uint8_t speed;             /* Raw value written to port 0x670 (bits 4-1 = waitstates/2, bit 0 = cache enable) */
+    uint8_t speed;             /* Raw 0x670 value: XT uses bits 4-1 for wait states; AT driver profiles vary bit 0. */
     uint8_t port_a0;           /* XT-only port 0xA0 shadow (memory-size/remap related) */
     uint8_t port_674;          /* AT-only port 0x674 shadow (bit 7 = upper speed states) */
     uint8_t a20_enabled;       /* Current A20 gate state, XT-only path (no real 8042 on a stock XT) */
@@ -115,9 +115,19 @@ static const uint8_t inboard_xt_waitstates[16] = {
 #endif
 
 static const uint8_t inboard_at_waitstates[4] = {
-    /* AT variant: measured against real BIOS ROM DMA test validation,
-       roughly a x0.5-ish relationship to the XT table except the final
-       (zero-waitstate) entry - see UniPCemu inboard.c comment history. */
+    /* AT variant: measured against real BIOS ROM DMA test validation
+       (94/47/24/0). INBRDAT.SYS v1.0 (11/23/87) disassembly confirms
+       that 674h bit 7 and 670h bit 0 are the two selector bits. Its
+       register writer indexes two four-byte fields and writes 674h
+       first, then 670h. The module header provides these selector pairs
+       for indices 1-4, in {674h, 670h} order:
+         1: {80h, 00h}    2: {00h, 00h}
+         3: {80h, 01h}    4: {00h, 01h}
+       Applying the current selector expression to those indices yields
+       47/94/0/24, which does not follow the driver's textual description
+       of SPEED=1 as slowest and SPEED=4 as fastest. The command-line
+       parser's mapping still needs verification; do not reorder this
+       measured table from the disassembly alone. */
     94, 47, 24, 0
 };
 
@@ -130,7 +140,9 @@ inboard386_apply_waitstates(inboard386_t *dev)
         /* Confirmed values: 0=Level1(30WS) steps of 2 up to 1Eh=0WS. */
         value = 30 - (dev->speed & 0x1E);
     } else {
-        /* AT: 2 bits of level selection (bit0 of speed, bit7 of 674) -> 4-entry table. */
+        /* AT: bit 0 of 670h and bit 7 of 674h select the 4-entry table.
+           INBRDAT.SYS writes 674h before 670h and its four profiles use
+           no other bits in either register (see table comment above). */
         uint8_t idx = ((dev->speed & 1) << 1) | ((dev->port_674 >> 7) & 1);
         value       = inboard_at_waitstates[idx & 3];
     }
@@ -712,8 +724,9 @@ inboard386_write_a1(UNUSED(uint16_t port), UNUSED(uint8_t val), UNUSED(void *pri
 {
 }
 
-/* Port 0x670 - both XT and AT variants use this for the speed/cache
-   setting (bits 4-1 = waitstates/2, bit 0 = cache/shadow enable). */
+/* Port 0x670 - both variants use this register. XT uses bits 4-1 for
+   wait states; the AT driver profiles use bit 0 as a selector bit (and
+   the existing shadow/cache control). */
 static void
 inboard386_write_670(UNUSED(uint16_t port), uint8_t val, void *priv)
 {
