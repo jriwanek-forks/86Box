@@ -314,6 +314,24 @@ extern const device_t nec_pk_ug_x006_device;
 extern const device_t i82559c_onboard_device;
 extern const device_t i82559er_onboard_device;
 
+/* Intel E1000 */
+extern const device_t intel_e1000_device;
+extern const device_t intel_e1000_82544gc_device;
+extern const device_t intel_e1000_82545em_device;
+
+/* Intel E1000E */
+extern const device_t intel_e1000e_device;
+
+/* Intel EEPro/100 */
+extern const device_t intel_eepro100_i82557b_device;
+extern const device_t intel_eepro100_i82558b_device;
+extern const device_t intel_eepro100_i82559c_device;
+extern const device_t intel_eepro100_i82559er_device;
+extern const device_t intel_eepro100_i82801_device;
+
+/* SMC EPIC/100 */
+extern const device_t smc_epic100_device;
+
 /* DEC Tulip */
 extern const device_t dec_tulip_device;
 extern const device_t dec_tulip_21140_device;

@@ -48,6 +48,9 @@ list(APPEND net_sources
     net_i8255x.c
     net_l80225.c
     utils/getline.c
+#    net_e1000.c
+#    net_e1000e.c
+#    net_eepro100.c
 )
 
 if(ENABLE_VSERVER_RARP)

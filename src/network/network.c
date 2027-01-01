@@ -160,6 +160,21 @@ static const NETWORK_CARD net_cards[] = {
     { &via_vt6105m_device         },
     /* C-BUS */
     { &lgy98_device               },
+#if 0
+    { &intel_e1000_device         },
+    { &intel_e1000_82544gc_device },
+    { &intel_e1000_82545em_device },
+#endif
+#if 0
+    { &intel_e1000e_device        },
+#endif
+#if 0
+    { &intel_eepro100_i82557b_device  },
+    { &intel_eepro100_i82558b_device  },
+    { &intel_eepro100_i82559c_device  },
+    { &intel_eepro100_i82559er_device },
+    { &intel_eepro100_i82801_device   },
+#endif
     { NULL                        }
     // clang-format on
 };
