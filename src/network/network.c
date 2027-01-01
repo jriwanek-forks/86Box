@@ -160,6 +160,7 @@ static const NETWORK_CARD net_cards[] = {
     { &via_vt6105m_device         },
     /* C-BUS */
     { &lgy98_device               },
+    { &ibm_token_ring_device      },
     { NULL                        }
     // clang-format on
 };
