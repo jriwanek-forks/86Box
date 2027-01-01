@@ -1106,6 +1106,24 @@ machine_xt_bw230_init(const machine_t *model)
 }
 
 int
+machine_xt_cdpmpc_init(const machine_t *model)
+{
+    int ret;
+
+    ret = bios_load_linear("roms/machines/cdpmpc/mpc434.bin",
+                           0x000fd000, 12288, 0);
+
+    if (bios_only || !ret)
+        return ret;
+
+    device_add(&kbc_pc82_device);
+
+    machine_xt_common_init(model, 0);
+
+    return ret;
+}
+
+int
 machine_xt_mpc1600_init(const machine_t *model)
 {
     int ret;
