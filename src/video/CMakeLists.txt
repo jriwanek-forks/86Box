@@ -245,6 +245,10 @@ add_library(vid OBJECT
     vid_cyrix_gxm.c
     char_lcd.c
     vid_hd44780.c
+
+    # ReelMagic (Sigma Designs REALmagic) MPEG-1 decoder
+#    reelmagic/vid_reelmagic.c
+
 )
 
 if(CMAKE_SYSTEM_NAME STREQUAL "FreeBSD")
