@@ -2138,6 +2138,35 @@ machine_zenith_common_init(const machine_t *model)
 }
 
 int
+machine_xt_z150_init(const machine_t *model)
+{
+    int ret;
+    ret = bios_load_linear("roms/machines/z150/BIOS-Z150-1988.bin",
+                           0x000f8000, 32768, 0);
+
+    if (bios_only || !ret)
+        return ret;
+
+    machine_zenith_common_init(model);
+
+#if 0
+    device_add(&keyboard_pc82_device);
+    device_add(&zenith_scratchpad_device);
+    machine_common_init(model);
+#endif
+#if 0
+    pit_ctr_set_out_func(&pit->counters[1], pit_refresh_timer_xt);
+#endif
+    if (fdc_current[0] == FDC_INTERNAL)
+        device_add(&fdc_xt_device);
+#if 0
+    nmi_init();
+#endif
+
+    return ret;
+}
+
+int
 machine_xt_z151_init(const machine_t *model)
 {
     int ret;
