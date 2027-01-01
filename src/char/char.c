@@ -84,6 +84,7 @@ static const struct {
 #ifdef USE_AUTOMATION
     { &char_automation_com_device },
 #endif
+    { &ser_tnd232_device },
 
     { 0 }
     // clang-format on

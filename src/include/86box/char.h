@@ -165,4 +165,6 @@ extern const device_t char_midi_com_device;
 extern const device_t char_automation_com_device;
 #endif
 
+extern const device_t ser_tnd232_device;
+
 #endif /*EMU_CHAR_H*/

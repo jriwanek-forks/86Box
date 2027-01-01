@@ -106,6 +106,7 @@ add_library(snd OBJECT
     tms3631/tms3631_stereo.c
     snd_ps1_midi.c
     snd_sensation.c
+    snd_ser_tnd232.c
     snd_ymf701.c
     snd_ymf71x.c
     snd_ymf7xx.c
