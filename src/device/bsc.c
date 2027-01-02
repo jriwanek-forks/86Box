@@ -32,8 +32,17 @@
 #include <86box/plat_unused.h>
 
 #define BSC_CHIP_INST_BASE 16
+#define BSC1_ADDR          0x03a0
+#define BSC1_IRQ           4
+#define BSC2_ADDR          0x0380
+#define BSC2_IRQ           3
 
-bsc_port_t bsc_ports[BSC_MAX];
+typedef struct bsc_s {
+    uint8_t  mctrl;
+    uint8_t  irq;
+    uint16_t base_address;
+    double   clock_src;
+} bsc_t;
 
 static uint8_t next_bsc_inst;
 
@@ -170,19 +179,13 @@ bsc_pit_out(int new_out, UNUSED(int old_out), void *priv)
     }
 }
 
-void
-bsc_transmit_period(UNUSED(bsc_t *dev))
-{
-    //
-}
-
 static void
 bsc_update_speed(bsc_card_t *dev)
 {
     i8251_set_clock(dev->usart, dev->compat->clock_src);
 }
 
-void
+static void
 bsc_write(uint16_t addr, uint8_t val, void *priv)
 {
     bsc_card_t *dev = (bsc_card_t *) priv;
@@ -208,7 +211,7 @@ bsc_write(uint16_t addr, uint8_t val, void *priv)
     }
 }
 
-uint8_t
+static uint8_t
 bsc_read(uint16_t addr, void *priv)
 {
     bsc_card_t *dev = (bsc_card_t *) priv;
@@ -266,15 +269,6 @@ bsc_reset(void *priv)
     picintc(1 << dev->compat->irq);
 }
 
-void
-bsc_setup(bsc_t *dev, uint16_t addr, uint8_t irq)
-{
-    if (dev != NULL) {
-        dev->base_address = addr;
-        dev->irq = irq;
-    }
-}
-
 static void *
 bsc_init(const device_t *info)
 {
@@ -290,7 +284,6 @@ bsc_init(const device_t *info)
         free(dev);
         return NULL;
     }
-    dev->compat->inst = inst;
     dev->compat->irq = alternate ? BSC2_IRQ : BSC1_IRQ;
     dev->compat->base_address = base;
     dev->compat->clock_src = 1843200.0;
