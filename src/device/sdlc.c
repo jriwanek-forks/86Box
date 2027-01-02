@@ -290,29 +290,29 @@ sdlc_init(const device_t *info)
 }
 
 const device_t ibm_sdlc_device = {
-    .name = "IBM SDLC Adapter",
+    .name          = "IBM SDLC Adapter",
     .internal_name = "ibmsdlc",
-    .flags = DEVICE_ISA,
-    .local = 0,
-    .init = sdlc_init,
-    .close = sdlc_close,
-    .reset = sdlc_reset,
-    .available = NULL,
+    .flags         = DEVICE_ISA,
+    .local         = 0,
+    .init          = sdlc_init,
+    .close         = sdlc_close,
+    .reset         = sdlc_reset,
+    .available     = NULL,
     .speed_changed = NULL,
-    .force_redraw = NULL,
-    .config = NULL
+    .force_redraw  = NULL,
+    .config        = NULL
 };
 
 const device_t ibm_sdlc_alt_device = {
-    .name = "IBM SDLC Adapter (Alternate Address)",
+    .name          = "IBM SDLC Adapter (Alternate Address)",
     .internal_name = "ibmsdlc_alt",
-    .flags = DEVICE_ISA,
-    .local = 1,
-    .init = sdlc_init,
-    .close = sdlc_close,
-    .reset = sdlc_reset,
-    .available = NULL,
+    .flags         = DEVICE_ISA,
+    .local         = 1,
+    .init          = sdlc_init,
+    .close         = sdlc_close,
+    .reset         = sdlc_reset,
+    .available     = NULL,
     .speed_changed = NULL,
-    .force_redraw = NULL,
-    .config = NULL
+    .force_redraw  = NULL,
+    .config        = NULL
 };
