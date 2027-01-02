@@ -10,9 +10,11 @@
  *
  * Authors: Miran Grca, <mgrca8@gmail.com>
  *          EngiNerd <webmaster.crrc@yahoo.it>
+ *          Jasmine Iwanek, <jriwanek@gmail.com>
  *
  *          Copyright 2016-2025 Miran Grca.
  *          Copyright 2020-2025 EngiNerd.
+ *          Copyright 2025-2026 Jasmine Iwanek.
  */
 #include <stdarg.h>
 #include <stdint.h>
@@ -45,6 +47,19 @@
 #include <86box/vid_cga_comp.h>
 #include <86box/flash.h>
 #include <86box/machine.h>
+
+#define IBM_5161_CONFIG(default_value)               \
+    {                                                \
+        .name           = "enable_5161",             \
+        .description    = "IBM 5161 Expansion Unit", \
+        .type           = CONFIG_BINARY,             \
+        .default_string = NULL,                      \
+        .default_int    = default_value,             \
+        .file_filter    = NULL,                      \
+        .spinner        = { 0 },                     \
+        .selection      = { { 0 } },                 \
+        .bios           = { { 0 } }                  \
+    }
 
 /* ISA */
 static const device_config_t ibmat_config[] = {
@@ -109,17 +124,7 @@ static const device_config_t ibmat_config[] = {
             { .files_no = 0 }
         },
     },
-    {
-        .name           = "enable_5161",
-        .description    = "IBM 5161 Expansion Unit",
-        .type           = CONFIG_BINARY,
-        .default_string = NULL,
-        .default_int    = 0,
-        .file_filter    = NULL,
-        .spinner        = { 0 },
-        .selection      = { { 0 } },
-        .bios           = { { 0 } }
-    },
+    IBM_5161_CONFIG(0),
     { .name = "", .description = "", .type = CONFIG_END }
     // clang-format on
 };
@@ -182,17 +187,7 @@ machine_at_ibmat_init(const machine_t *model)
 
 static const device_config_t ibmxt286_config[] = {
     // clang-format off
-    {
-        .name           = "enable_5161",
-        .description    = "IBM 5161 Expansion Unit",
-        .type           = CONFIG_BINARY,
-        .default_string = NULL,
-        .default_int    = 0,
-        .file_filter    = NULL,
-        .spinner        = { 0 },
-        .selection      = { { 0 } },
-        .bios           = { { 0 } }
-    },
+    IBM_5161_CONFIG(0),
     { .name = "", .description = "", .type = CONFIG_END }
     // clang-format on
 };

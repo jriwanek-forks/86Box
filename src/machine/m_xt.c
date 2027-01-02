@@ -16,7 +16,7 @@
  *          Copyright 2008-2025 Sarah Walker.
  *          Copyright 2016-2025 Miran Grca.
  *          Copyright 2017-2025 Fred N. van Kempen.
- *          Copyright 2025      Jasmine Iwanek.
+ *          Copyright 2025-2026 Jasmine Iwanek.
  */
 #include <stdio.h>
 #include <stdint.h>
@@ -64,6 +64,32 @@ machine_xt_common_init(const machine_t *model, int fixed_floppy)
     nmi_init();
     standalone_gameport_type = &gameport_200_device;
 }
+
+#define IBM_5161_CONFIG(default_value)               \
+    {                                                \
+        .name           = "enable_5161",             \
+        .description    = "IBM 5161 Expansion Unit", \
+        .type           = CONFIG_BINARY,             \
+        .default_string = NULL,                      \
+        .default_int    = default_value,             \
+        .file_filter    = NULL,                      \
+        .spinner        = { 0 },                     \
+        .selection      = { { 0 } },                 \
+        .bios           = { { 0 } }                  \
+    }
+
+#define IBM_BASIC_CONFIG(default_value)         \
+    {                                           \
+        .name           = "enable_basic",       \
+        .description    = "IBM Cassette Basic", \
+        .type           = CONFIG_BINARY,        \
+        .default_string = NULL,                 \
+        .default_int    = default_value,        \
+        .file_filter    = NULL,                 \
+        .spinner        = { 0 },                \
+        .selection      = { { 0 } },            \
+        .bios           = { { 0 } }             \
+    }
 
 static const device_config_t ibmpc_config[] = {
     // clang-format off
@@ -156,28 +182,8 @@ static const device_config_t ibmpc_config[] = {
             { .files_no = 0 }
         }
     },
-    {
-        .name           = "enable_5161",
-        .description    = "IBM 5161 Expansion Unit",
-        .type           = CONFIG_BINARY,
-        .default_string = NULL,
-        .default_int    = 0,
-        .file_filter    = NULL,
-        .spinner        = { 0 },
-        .selection      = { { 0 } },
-        .bios           = { { 0 } }
-    },
-    {
-        .name           = "enable_basic",
-        .description    = "IBM Cassette Basic",
-        .type           = CONFIG_BINARY,
-        .default_string = NULL,
-        .default_int    = 1,
-        .file_filter    = NULL,
-        .spinner        = { 0 },
-        .selection      = { { 0 } },
-        .bios           = { { 0 } }
-    },
+    IBM_5161_CONFIG(0),
+    IBM_BASIC_CONFIG(1),
     { .name = "", .description = "", .type = CONFIG_END }
     // clang-format on
 };
@@ -335,28 +341,8 @@ static const device_config_t ibmpc82_config[] = {
             { .files_no = 0 }
         }
     },
-    {
-        .name           = "enable_5161",
-        .description    = "IBM 5161 Expansion Unit",
-        .type           = CONFIG_BINARY,
-        .default_string = NULL,
-        .default_int    = 1,
-        .file_filter    = NULL,
-        .spinner        = { 0 },
-        .selection      = { { 0 } },
-        .bios           = { { 0 } }
-    },
-    {
-        .name           = "enable_basic",
-        .description    = "IBM Cassette Basic",
-        .type           = CONFIG_BINARY,
-        .default_string = NULL,
-        .default_int    = 1,
-        .file_filter    = NULL,
-        .spinner        = { 0 },
-        .selection      = { { 0 } },
-        .bios           = { { 0 } }
-    },
+    IBM_5161_CONFIG(1),
+    IBM_BASIC_CONFIG(1),
     { .name = "", .description = "", .type = CONFIG_END }
     // clang-format on
 };
@@ -521,28 +507,8 @@ static const device_config_t ibmxt_config[] = {
             { .files_no = 0 }
         }
     },
-    {
-        .name           = "enable_5161",
-        .description    = "IBM 5161 Expansion Unit",
-        .type           = CONFIG_BINARY,
-        .default_string = NULL,
-        .default_int    = 1,
-        .file_filter    = NULL,
-        .spinner        = { 0 },
-        .selection      = { { 0 } },
-        .bios           = { { 0 } }
-    },
-    {
-        .name           = "enable_basic",
-        .description    = "IBM Cassette Basic",
-        .type           = CONFIG_BINARY,
-        .default_string = NULL,
-        .default_int    = 1,
-        .file_filter    = NULL,
-        .spinner        = { 0 },
-        .selection      = { { 0 } },
-        .bios           = { { 0 } }
-    },
+    IBM_5161_CONFIG(1),
+    IBM_BASIC_CONFIG(1),
     { .name = "", .description = "", .type = CONFIG_END }
     // clang-format on
 };
@@ -662,39 +628,19 @@ static const device_config_t ibmxt_inboard386_config[] = {
             { .files_no = 0 }
         }
     },
-    {
-        .name           = "enable_5161",
-        .description    = "IBM 5161 Expansion Unit",
-        .type           = CONFIG_BINARY,
-        .default_string = NULL,
-        /* Defaults off on this machine, unlike the rest of the ibmxt family: a 5160 fitted
-           with an Inboard 386/PC has no expansion chassis.
+    /* Defaults off on this machine, unlike the rest of the ibmxt family: a 5160 fitted
+       with an Inboard 386/PC has no expansion chassis.
 
-           With one attached the 5160 BIOS's expansion-unit probe at F000:E452 writes 0x55
-           then 0xAA to port 0x210 and reads both back successfully, concludes a receiver
-           card is present, reads the address latches at 0x215/0x216, gets 0x00, and posts
-           1801 - stopping every cold boot at ERROR. (RESUME = "F1" KEY).
+       With one attached the 5160 BIOS's expansion-unit probe at F000:E452 writes 0x55
+       then 0xAA to port 0x210 and reads both back successfully, concludes a receiver
+       card is present, reads the address latches at 0x215/0x216, gets 0x00, and posts
+       1801 - stopping every cold boot at ERROR. (RESUME = "F1" KEY).
 
-           (ibm_5161.c answers the presence probe but does not implement the address-latch
-           readback the BIOS then verifies, so an enabled 5161 fails POST on the other XT
-           machines too. That is a separate issue and is not addressed here.) */
-        .default_int    = 0,
-        .file_filter    = NULL,
-        .spinner        = { 0 },
-        .selection      = { { 0 } },
-        .bios           = { { 0 } }
-    },
-    {
-        .name           = "enable_basic",
-        .description    = "IBM Cassette Basic",
-        .type           = CONFIG_BINARY,
-        .default_string = NULL,
-        .default_int    = 1,
-        .file_filter    = NULL,
-        .spinner        = { 0 },
-        .selection      = { { 0 } },
-        .bios           = { { 0 } }
-    },
+       (ibm_5161.c answers the presence probe but does not implement the address-latch
+       readback the BIOS then verifies, so an enabled 5161 fails POST on the other XT
+       machines too. That is a separate issue and is not addressed here.) */
+    IBM_5161_CONFIG(0),
+    IBM_BASIC_CONFIG(1),
     { .name = "", .description = "", .type = CONFIG_END }
   // clang-format on
 };
@@ -931,17 +877,7 @@ static const device_config_t ibmxt86_config[] = {
             { .files_no = 0 }
         },
     },
-    {
-        .name           = "enable_5161",
-        .description    = "IBM 5161 Expansion Unit",
-        .type           = CONFIG_BINARY,
-        .default_string = NULL,
-        .default_int    = 1,
-        .file_filter    = NULL,
-        .spinner        = { 0 },
-        .selection      = { { 0 } },
-        .bios           = { { 0 } }
-    },
+    IBM_5161_CONFIG(1),
     { .name = "", .description = "", .type = CONFIG_END }
     // clang-format on
 };
