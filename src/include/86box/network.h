@@ -305,6 +305,9 @@ extern const device_t plip_device;
 extern const device_t rtl8139c_plus_device;
 extern const device_t rtl8139c_plus_onboard_device;
 
+/* IBM Token Ring */
+extern const device_t ibm_token_ring_device;
+
 /* Intel 8255x */
 extern const device_t i82557_device;
 extern const device_t i82558_device;
