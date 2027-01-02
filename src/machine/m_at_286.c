@@ -10,9 +10,11 @@
  *
  * Authors: Miran Grca, <mgrca8@gmail.com>
  *          EngiNerd <webmaster.crrc@yahoo.it>
+ *          Jasmine Iwanek, <jriwanek@gmail.com>
  *
  *          Copyright 2016-2025 Miran Grca.
  *          Copyright 2020-2025 EngiNerd.
+ *          Copyright 2025-2026 Jasmine Iwanek.
  */
 #include <stdarg.h>
 #include <stdint.h>
@@ -35,6 +37,8 @@
 #include <86box/fdc_ext.h>
 #include <86box/hdc.h>
 #include <86box/ibm_5161.h>
+#include <86box/bsc.h>
+#include <86box/sdlc.h>
 #include <86box/nvr.h>
 #include <86box/port_6x.h>
 #define USE_SIO_DETECT
@@ -45,6 +49,60 @@
 #include <86box/vid_cga_comp.h>
 #include <86box/flash.h>
 #include <86box/machine.h>
+
+#define IBM_5161_CONFIG(default_value)               \
+    {                                                \
+        .name           = "enable_5161",             \
+        .description    = "IBM 5161 Expansion Unit", \
+        .type           = CONFIG_BINARY,             \
+        .default_string = NULL,                      \
+        .default_int    = default_value,             \
+        .file_filter    = NULL,                      \
+        .spinner        = { 0 },                     \
+        .selection      = { { 0 } },                 \
+        .bios           = { { 0 } }                  \
+    }
+
+#define IBM_BSC_CONFIG(default_value)                                                     \
+    {                                                                                     \
+        .name           = "enable_bsc",                                                   \
+        .description    = "IBM Binary Synchronous Communications Adapter",                \
+        .type           = CONFIG_SELECTION,                                               \
+        .default_string = NULL,                                                           \
+        .default_int    = default_value,                                                  \
+        .file_filter    = NULL,                                                           \
+        .spinner        = { 0 },                                                          \
+        .selection      = {                                                               \
+            { .description = "Disabled",                                    .value = 0 }, \
+            { .description = "Enabled",                                     .value = 1 }, \
+            { .description = "Enabled with wrap plug",                      .value = 2 }, \
+            { .description = "Enabled at alternate address",                .value = 3 }, \
+            { .description = "Enabled at alternate address with wrap plug", .value = 4 }, \
+            { .description = "Enabled at both addresses",                   .value = 5 }, \
+            { .description = "Enabled at both addresses with wrap plugs",   .value = 6 }, \
+            { .description = ""                                                        }  \
+        },                                                                                \
+        .bios           = { { 0 } }                                                       \
+    }
+
+#define IBM_SDLC_CONFIG(default_value)                                     \
+    {                                                                      \
+        .name           = "enable_sdlc",                                   \
+        .description    = "IBM SDLC Adapter",                              \
+        .type           = CONFIG_SELECTION,                                \
+        .default_string = NULL,                                            \
+        .default_int    = default_value,                                   \
+        .file_filter    = NULL,                                            \
+        .spinner        = { 0 },                                           \
+        .selection      = {                                                \
+            { .description = "Disabled",                     .value = 0 }, \
+            { .description = "Enabled",                      .value = 1 }, \
+            { .description = "Enabled at alternate address", .value = 2 }, \
+            { .description = "Enabled at both addresses",    .value = 3 }, \
+            { .description = ""                                         }  \
+        },                                                                 \
+        .bios           = { { 0 } }                                        \
+    }
 
 /* ISA */
 static const device_config_t ibmat_config[] = {
@@ -109,17 +167,9 @@ static const device_config_t ibmat_config[] = {
             { .files_no = 0 }
         },
     },
-    {
-        .name           = "enable_5161",
-        .description    = "IBM 5161 Expansion Unit",
-        .type           = CONFIG_BINARY,
-        .default_string = NULL,
-        .default_int    = 0,
-        .file_filter    = NULL,
-        .spinner        = { 0 },
-        .selection      = { { 0 } },
-        .bios           = { { 0 } }
-    },
+    IBM_5161_CONFIG(0),
+    IBM_BSC_CONFIG(0),
+    IBM_SDLC_CONFIG(0),
     { .name = "", .description = "", .type = CONFIG_END }
     // clang-format on
 };
@@ -156,6 +206,8 @@ machine_at_ibmat_init(const machine_t *model)
 {
     int         ret = 0;
     uint8_t     enable_5161;
+    uint8_t     enable_bsc;
+    uint8_t     enable_sdlc;
     const char *fn[2];
 
     /* No ROMs available. */
@@ -164,6 +216,8 @@ machine_at_ibmat_init(const machine_t *model)
 
     device_context(model->device);
     enable_5161 = machine_get_config_int("enable_5161");
+    enable_bsc  = machine_get_config_int("enable_bsc");
+    enable_sdlc = machine_get_config_int("enable_sdlc");
     fn[0]       = device_get_bios_file(model->device, device_get_config_bios("bios"), 0);
     fn[1]       = device_get_bios_file(model->device, device_get_config_bios("bios"), 1);
     ret         = bios_load_interleaved(fn[0], fn[1], 0x000f0000, 65536, 0);
@@ -177,22 +231,39 @@ machine_at_ibmat_init(const machine_t *model)
     if (enable_5161)
         device_add(&ibm_5161_device);
 
+    if (enable_bsc == 1)
+        device_add(&ibm_bsc_device);
+    else if (enable_bsc == 2)
+        device_add(&ibm_bsc_wrap_device);
+    else if (enable_bsc == 3)
+        device_add(&ibm_bsc_alt_device);
+    else if (enable_bsc == 4)
+        device_add(&ibm_bsc_alt_wrap_device);
+    else if (enable_bsc == 5) {
+        device_add(&ibm_bsc_device);
+        device_add(&ibm_bsc_alt_device);
+    } else if (enable_bsc == 6) {
+        device_add(&ibm_bsc_wrap_device);
+        device_add(&ibm_bsc_alt_wrap_device);
+    }
+
+    if (enable_sdlc == 1)
+        device_add(&ibm_sdlc_device);
+    else if (enable_sdlc == 2)
+        device_add(&ibm_sdlc_alt_device);
+    else if (enable_sdlc == 3) {
+        device_add(&ibm_sdlc_device);
+        device_add(&ibm_sdlc_alt_device);
+    }
+
     return ret;
 }
 
 static const device_config_t ibmxt286_config[] = {
     // clang-format off
-    {
-        .name           = "enable_5161",
-        .description    = "IBM 5161 Expansion Unit",
-        .type           = CONFIG_BINARY,
-        .default_string = NULL,
-        .default_int    = 0,
-        .file_filter    = NULL,
-        .spinner        = { 0 },
-        .selection      = { { 0 } },
-        .bios           = { { 0 } }
-    },
+    IBM_5161_CONFIG(0),
+    IBM_BSC_CONFIG(0),
+    IBM_SDLC_CONFIG(0),
     { .name = "", .description = "", .type = CONFIG_END }
     // clang-format on
 };
@@ -216,9 +287,13 @@ machine_at_ibmxt286_init(const machine_t *model)
 {
     int     ret;
     uint8_t enable_5161;
+    uint8_t enable_bsc;
+    uint8_t enable_sdlc;
 
     device_context(model->device);
     enable_5161 = machine_get_config_int("enable_5161");
+    enable_bsc = machine_get_config_int("enable_bsc");
+    enable_sdlc = machine_get_config_int("enable_sdlc");
     device_context_restore();
 
     ret = bios_load_interleaved("roms/machines/ibmxt286/bios_5162_21apr86_u34_78x7460_27256.bin",
@@ -232,6 +307,31 @@ machine_at_ibmxt286_init(const machine_t *model)
 
     if (enable_5161)
         device_add(&ibm_5161_device);
+
+    if (enable_bsc == 1)
+        device_add(&ibm_bsc_device);
+    else if (enable_bsc == 2)
+        device_add(&ibm_bsc_wrap_device);
+    else if (enable_bsc == 3)
+        device_add(&ibm_bsc_alt_device);
+    else if (enable_bsc == 4)
+        device_add(&ibm_bsc_alt_wrap_device);
+    else if (enable_bsc == 5) {
+        device_add(&ibm_bsc_device);
+        device_add(&ibm_bsc_alt_device);
+    } else if (enable_bsc == 6) {
+        device_add(&ibm_bsc_wrap_device);
+        device_add(&ibm_bsc_alt_wrap_device);
+    }
+
+    if (enable_sdlc == 1)
+        device_add(&ibm_sdlc_device);
+    else if (enable_sdlc == 2)
+        device_add(&ibm_sdlc_alt_device);
+    else if (enable_sdlc == 3) {
+        device_add(&ibm_sdlc_device);
+        device_add(&ibm_sdlc_alt_device);
+    }
 
     return ret;
 }

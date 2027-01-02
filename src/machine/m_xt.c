@@ -16,7 +16,7 @@
  *          Copyright 2008-2025 Sarah Walker.
  *          Copyright 2016-2025 Miran Grca.
  *          Copyright 2017-2025 Fred N. van Kempen.
- *          Copyright 2025      Jasmine Iwanek.
+ *          Copyright 2025-2026 Jasmine Iwanek.
  */
 #include <stdio.h>
 #include <stdint.h>
@@ -38,6 +38,8 @@
 #include <86box/serial.h>
 #include <86box/sio.h>
 #include <86box/ibm_5161.h>
+#include <86box/bsc.h>
+#include <86box/sdlc.h>
 #include <86box/inboard386.h>
 #include <86box/io.h>
 #include <86box/isartc.h>
@@ -64,6 +66,73 @@ machine_xt_common_init(const machine_t *model, int fixed_floppy)
     nmi_init();
     standalone_gameport_type = &gameport_200_device;
 }
+
+#define IBM_5161_CONFIG(default_value)               \
+    {                                                \
+        .name           = "enable_5161",             \
+        .description    = "IBM 5161 Expansion Unit", \
+        .type           = CONFIG_BINARY,             \
+        .default_string = NULL,                      \
+        .default_int    = default_value,             \
+        .file_filter    = NULL,                      \
+        .spinner        = { 0 },                     \
+        .selection      = { { 0 } },                 \
+        .bios           = { { 0 } }                  \
+    }
+
+#define IBM_BASIC_CONFIG(default_value)         \
+    {                                           \
+        .name           = "enable_basic",       \
+        .description    = "IBM Cassette Basic", \
+        .type           = CONFIG_BINARY,        \
+        .default_string = NULL,                 \
+        .default_int    = default_value,        \
+        .file_filter    = NULL,                 \
+        .spinner        = { 0 },                \
+        .selection      = { { 0 } },            \
+        .bios           = { { 0 } }             \
+    }
+
+#define IBM_BSC_CONFIG(default_value) \
+    { \
+        .name           = "enable_bsc",                                                   \
+        .description    = "IBM Binary Synchronous Communications Adapter",                \
+        .type           = CONFIG_SELECTION,                                               \
+        .default_string = NULL,                                                           \
+        .default_int    = default_value,                                                  \
+        .file_filter    = NULL,                                                           \
+        .spinner        = { 0 },                                                          \
+        .selection      = {                                                               \
+            { .description = "Disabled",                                    .value = 0 }, \
+            { .description = "Enabled",                                     .value = 1 }, \
+            { .description = "Enabled with wrap plug",                      .value = 2 }, \
+            { .description = "Enabled at alternate address",                .value = 3 }, \
+            { .description = "Enabled at alternate address with wrap plug", .value = 4 }, \
+            { .description = "Enabled at both addresses",                   .value = 5 }, \
+            { .description = "Enabled at both addresses with wrap plugs",   .value = 6 }, \
+            { .description = ""                                                        }  \
+        },                                                                                \
+        .bios           = { { 0 } }                                                       \
+    }
+
+#define IBM_SDLC_CONFIG(default_value)                                     \
+    {                                                                      \
+        .name           = "enable_sdlc",                                   \
+        .description    = "IBM SDLC Adapter",                              \
+        .type           = CONFIG_SELECTION,                                \
+        .default_string = NULL,                                            \
+        .default_int    = default_value,                                   \
+        .file_filter    = NULL,                                            \
+        .spinner        = { 0 },                                           \
+        .selection      = {                                                \
+            { .description = "Disabled",                     .value = 0 }, \
+            { .description = "Enabled",                      .value = 1 }, \
+            { .description = "Enabled at alternate address", .value = 2 }, \
+            { .description = "Enabled at both addresses",    .value = 3 }, \
+            { .description = ""                                         }  \
+        },                                                                 \
+        .bios           = { { 0 } }                                        \
+    }
 
 static const device_config_t ibmpc_config[] = {
     // clang-format off
@@ -156,28 +225,10 @@ static const device_config_t ibmpc_config[] = {
             { .files_no = 0 }
         }
     },
-    {
-        .name           = "enable_5161",
-        .description    = "IBM 5161 Expansion Unit",
-        .type           = CONFIG_BINARY,
-        .default_string = NULL,
-        .default_int    = 0,
-        .file_filter    = NULL,
-        .spinner        = { 0 },
-        .selection      = { { 0 } },
-        .bios           = { { 0 } }
-    },
-    {
-        .name           = "enable_basic",
-        .description    = "IBM Cassette Basic",
-        .type           = CONFIG_BINARY,
-        .default_string = NULL,
-        .default_int    = 1,
-        .file_filter    = NULL,
-        .spinner        = { 0 },
-        .selection      = { { 0 } },
-        .bios           = { { 0 } }
-    },
+    IBM_5161_CONFIG(0),
+    IBM_BASIC_CONFIG(1),
+    IBM_BSC_CONFIG(0),
+    IBM_SDLC_CONFIG(0),
     { .name = "", .description = "", .type = CONFIG_END }
     // clang-format on
 };
@@ -203,6 +254,8 @@ machine_ibmpc_init(const machine_t *model)
     int         ret2;
     uint8_t     enable_5161;
     uint8_t     enable_basic;
+    uint8_t     enable_bsc;
+    uint8_t     enable_sdlc;
     const char *fn;
 
     /* No ROMs available. */
@@ -212,6 +265,8 @@ machine_ibmpc_init(const machine_t *model)
     device_context(model->device);
     enable_5161  = machine_get_config_int("enable_5161");
     enable_basic = machine_get_config_int("enable_basic");
+    enable_bsc   = machine_get_config_int("enable_bsc");
+    enable_sdlc  = machine_get_config_int("enable_sdlc");
     fn           = device_get_bios_file(model->device, device_get_config_bios("bios"), 0);
     ret          = bios_load_linear(fn, 0x000fe000, 40960, 0);
     device_context_restore();
@@ -240,6 +295,31 @@ machine_ibmpc_init(const machine_t *model)
 
     if (enable_5161)
         device_add(&ibm_5161_device);
+
+    if (enable_bsc == 1)
+        device_add(&ibm_bsc_device);
+    else if (enable_bsc == 2)
+        device_add(&ibm_bsc_wrap_device);
+    else if (enable_bsc == 3)
+        device_add(&ibm_bsc_alt_device);
+    else if (enable_bsc == 4)
+        device_add(&ibm_bsc_alt_wrap_device);
+    else if (enable_bsc == 5) {
+        device_add(&ibm_bsc_device);
+        device_add(&ibm_bsc_alt_device);
+    } else if (enable_bsc == 6) {
+        device_add(&ibm_bsc_wrap_device);
+        device_add(&ibm_bsc_alt_wrap_device);
+    }
+
+    if (enable_sdlc == 1)
+        device_add(&ibm_sdlc_device);
+    else if (enable_sdlc == 2)
+        device_add(&ibm_sdlc_alt_device);
+    else if (enable_sdlc == 3) {
+        device_add(&ibm_sdlc_device);
+        device_add(&ibm_sdlc_alt_device);
+    }
 
     return ret;
 }
@@ -335,28 +415,10 @@ static const device_config_t ibmpc82_config[] = {
             { .files_no = 0 }
         }
     },
-    {
-        .name           = "enable_5161",
-        .description    = "IBM 5161 Expansion Unit",
-        .type           = CONFIG_BINARY,
-        .default_string = NULL,
-        .default_int    = 1,
-        .file_filter    = NULL,
-        .spinner        = { 0 },
-        .selection      = { { 0 } },
-        .bios           = { { 0 } }
-    },
-    {
-        .name           = "enable_basic",
-        .description    = "IBM Cassette Basic",
-        .type           = CONFIG_BINARY,
-        .default_string = NULL,
-        .default_int    = 1,
-        .file_filter    = NULL,
-        .spinner        = { 0 },
-        .selection      = { { 0 } },
-        .bios           = { { 0 } }
-    },
+    IBM_5161_CONFIG(1),
+    IBM_BASIC_CONFIG(1),
+    IBM_BSC_CONFIG(0),
+    IBM_SDLC_CONFIG(0),
     { .name = "", .description = "", .type = CONFIG_END }
     // clang-format on
 };
@@ -382,6 +444,8 @@ machine_ibmpc82_init(const machine_t *model)
     int         ret2;
     uint8_t     enable_5161;
     uint8_t     enable_basic;
+    uint8_t     enable_bsc;
+    uint8_t     enable_sdlc;
     const char *fn;
 
     /* No ROMs available. */
@@ -391,6 +455,8 @@ machine_ibmpc82_init(const machine_t *model)
     device_context(model->device);
     enable_5161  = machine_get_config_int("enable_5161");
     enable_basic = machine_get_config_int("enable_basic");
+    enable_bsc   = machine_get_config_int("enable_bsc");
+    enable_sdlc  = machine_get_config_int("enable_sdlc");
     fn           = device_get_bios_file(model->device, device_get_config_bios("bios"), 0);
     ret          = bios_load_linear(fn, 0x000fe000, 40960, 0);
     device_context_restore();
@@ -419,6 +485,31 @@ machine_ibmpc82_init(const machine_t *model)
 
     if (enable_5161)
         device_add(&ibm_5161_device);
+
+    if (enable_bsc == 1)
+        device_add(&ibm_bsc_device);
+    else if (enable_bsc == 2)
+        device_add(&ibm_bsc_wrap_device);
+    else if (enable_bsc == 3)
+        device_add(&ibm_bsc_alt_device);
+    else if (enable_bsc == 4)
+        device_add(&ibm_bsc_alt_wrap_device);
+    else if (enable_bsc == 5) {
+        device_add(&ibm_bsc_device);
+        device_add(&ibm_bsc_alt_device);
+    } else if (enable_bsc == 6) {
+        device_add(&ibm_bsc_wrap_device);
+        device_add(&ibm_bsc_alt_wrap_device);
+    }
+
+    if (enable_sdlc == 1)
+        device_add(&ibm_sdlc_device);
+    else if (enable_sdlc == 2)
+        device_add(&ibm_sdlc_alt_device);
+    else if (enable_sdlc == 3) {
+        device_add(&ibm_sdlc_device);
+        device_add(&ibm_sdlc_alt_device);
+    }
 
     return ret;
 }
@@ -521,28 +612,10 @@ static const device_config_t ibmxt_config[] = {
             { .files_no = 0 }
         }
     },
-    {
-        .name           = "enable_5161",
-        .description    = "IBM 5161 Expansion Unit",
-        .type           = CONFIG_BINARY,
-        .default_string = NULL,
-        .default_int    = 1,
-        .file_filter    = NULL,
-        .spinner        = { 0 },
-        .selection      = { { 0 } },
-        .bios           = { { 0 } }
-    },
-    {
-        .name           = "enable_basic",
-        .description    = "IBM Cassette Basic",
-        .type           = CONFIG_BINARY,
-        .default_string = NULL,
-        .default_int    = 1,
-        .file_filter    = NULL,
-        .spinner        = { 0 },
-        .selection      = { { 0 } },
-        .bios           = { { 0 } }
-    },
+    IBM_5161_CONFIG(1),
+    IBM_BASIC_CONFIG(1),
+    IBM_BSC_CONFIG(0),
+    IBM_SDLC_CONFIG(0),
     { .name = "", .description = "", .type = CONFIG_END }
     // clang-format on
 };
@@ -567,6 +640,8 @@ machine_ibmxt_init(const machine_t *model)
     int         ret = 0;
     uint8_t     enable_5161;
     uint8_t     enable_basic;
+    uint8_t     enable_bsc;
+    uint8_t     enable_sdlc;
     const char *fn;
     uint16_t    offset = 0;
     uint32_t    local  = 0;
@@ -578,6 +653,8 @@ machine_ibmxt_init(const machine_t *model)
     device_context(model->device);
     enable_5161  = machine_get_config_int("enable_5161");
     enable_basic = machine_get_config_int("enable_basic");
+    enable_bsc   = machine_get_config_int("enable_bsc");
+    enable_sdlc  = machine_get_config_int("enable_sdlc");
     fn           = device_get_bios_file(model->device, device_get_config_bios("bios"), 0);
     local        = device_get_bios_local(model->device, device_get_config_bios("bios"));
 
@@ -608,6 +685,31 @@ machine_ibmxt_init(const machine_t *model)
 
     if (enable_5161)
         device_add(&ibm_5161_device);
+
+    if (enable_bsc == 1)
+        device_add(&ibm_bsc_device);
+    else if (enable_bsc == 2)
+        device_add(&ibm_bsc_wrap_device);
+    else if (enable_bsc == 3)
+        device_add(&ibm_bsc_alt_device);
+    else if (enable_bsc == 4)
+        device_add(&ibm_bsc_alt_wrap_device);
+    else if (enable_bsc == 5) {
+        device_add(&ibm_bsc_device);
+        device_add(&ibm_bsc_alt_device);
+    } else if (enable_bsc == 6) {
+        device_add(&ibm_bsc_wrap_device);
+        device_add(&ibm_bsc_alt_wrap_device);
+    }
+
+    if (enable_sdlc == 1)
+        device_add(&ibm_sdlc_device);
+    else if (enable_sdlc == 2)
+        device_add(&ibm_sdlc_alt_device);
+    else if (enable_sdlc == 3) {
+        device_add(&ibm_sdlc_device);
+        device_add(&ibm_sdlc_alt_device);
+    }
 
     return ret;
 }
@@ -662,39 +764,21 @@ static const device_config_t ibmxt_inboard386_config[] = {
             { .files_no = 0 }
         }
     },
-    {
-        .name           = "enable_5161",
-        .description    = "IBM 5161 Expansion Unit",
-        .type           = CONFIG_BINARY,
-        .default_string = NULL,
-        /* Defaults off on this machine, unlike the rest of the ibmxt family: a 5160 fitted
-           with an Inboard 386/PC has no expansion chassis.
+    /* Defaults off on this machine, unlike the rest of the ibmxt family: a 5160 fitted
+       with an Inboard 386/PC has no expansion chassis.
 
-           With one attached the 5160 BIOS's expansion-unit probe at F000:E452 writes 0x55
-           then 0xAA to port 0x210 and reads both back successfully, concludes a receiver
-           card is present, reads the address latches at 0x215/0x216, gets 0x00, and posts
-           1801 - stopping every cold boot at ERROR. (RESUME = "F1" KEY).
+       With one attached the 5160 BIOS's expansion-unit probe at F000:E452 writes 0x55
+       then 0xAA to port 0x210 and reads both back successfully, concludes a receiver
+       card is present, reads the address latches at 0x215/0x216, gets 0x00, and posts
+       1801 - stopping every cold boot at ERROR. (RESUME = "F1" KEY).
 
-           (ibm_5161.c answers the presence probe but does not implement the address-latch
-           readback the BIOS then verifies, so an enabled 5161 fails POST on the other XT
-           machines too. That is a separate issue and is not addressed here.) */
-        .default_int    = 0,
-        .file_filter    = NULL,
-        .spinner        = { 0 },
-        .selection      = { { 0 } },
-        .bios           = { { 0 } }
-    },
-    {
-        .name           = "enable_basic",
-        .description    = "IBM Cassette Basic",
-        .type           = CONFIG_BINARY,
-        .default_string = NULL,
-        .default_int    = 1,
-        .file_filter    = NULL,
-        .spinner        = { 0 },
-        .selection      = { { 0 } },
-        .bios           = { { 0 } }
-    },
+       (ibm_5161.c answers the presence probe but does not implement the address-latch
+       readback the BIOS then verifies, so an enabled 5161 fails POST on the other XT
+       machines too. That is a separate issue and is not addressed here.) */
+    IBM_5161_CONFIG(0),
+    IBM_BASIC_CONFIG(1),
+    IBM_BSC_CONFIG(0),
+    IBM_SDLC_CONFIG(0),
     { .name = "", .description = "", .type = CONFIG_END }
   // clang-format on
 };
@@ -719,6 +803,8 @@ machine_ibmxt_inboard386_init(const machine_t *model)
     int         ret = 0;
     uint8_t     enable_5161;
     uint8_t     enable_basic;
+    uint8_t     enable_bsc;
+    uint8_t     enable_sdlc;
     const char *fn;
     const char *bios_sel;
     uint16_t    offset = 0;
@@ -731,6 +817,8 @@ machine_ibmxt_inboard386_init(const machine_t *model)
     device_context(model->device);
     enable_5161  = machine_get_config_int("enable_5161");
     enable_basic = machine_get_config_int("enable_basic");
+    enable_bsc   = machine_get_config_int("enable_bsc");
+    enable_sdlc  = machine_get_config_int("enable_sdlc");
     bios_sel     = device_get_config_bios("bios");
     fn           = device_get_bios_file(model->device, bios_sel, 0);
     local        = device_get_bios_local(model->device, bios_sel);
@@ -777,6 +865,31 @@ machine_ibmxt_inboard386_init(const machine_t *model)
 
     if (enable_5161)
         device_add(&ibm_5161_device);
+
+    if (enable_bsc == 1)
+        device_add(&ibm_bsc_device);
+    else if (enable_bsc == 2)
+        device_add(&ibm_bsc_wrap_device);
+    else if (enable_bsc == 3)
+        device_add(&ibm_bsc_alt_device);
+    else if (enable_bsc == 4)
+        device_add(&ibm_bsc_alt_wrap_device);
+    else if (enable_bsc == 5) {
+        device_add(&ibm_bsc_device);
+        device_add(&ibm_bsc_alt_device);
+    } else if (enable_bsc == 6) {
+        device_add(&ibm_bsc_wrap_device);
+        device_add(&ibm_bsc_alt_wrap_device);
+    }
+
+    if (enable_sdlc == 1)
+        device_add(&ibm_sdlc_device);
+    else if (enable_sdlc == 2)
+        device_add(&ibm_sdlc_alt_device);
+    else if (enable_sdlc == 3) {
+        device_add(&ibm_sdlc_device);
+        device_add(&ibm_sdlc_alt_device);
+    }
 
     device_add(&inboard386_xt_device); /* The Inboard 386/PC accelerator card itself. */
 
@@ -931,17 +1044,9 @@ static const device_config_t ibmxt86_config[] = {
             { .files_no = 0 }
         },
     },
-    {
-        .name           = "enable_5161",
-        .description    = "IBM 5161 Expansion Unit",
-        .type           = CONFIG_BINARY,
-        .default_string = NULL,
-        .default_int    = 1,
-        .file_filter    = NULL,
-        .spinner        = { 0 },
-        .selection      = { { 0 } },
-        .bios           = { { 0 } }
-    },
+    IBM_5161_CONFIG(1),
+    IBM_BSC_CONFIG(0),
+    IBM_SDLC_CONFIG(0),
     { .name = "", .description = "", .type = CONFIG_END }
     // clang-format on
 };
@@ -965,6 +1070,8 @@ machine_ibmxt86_init(const machine_t *model)
 {
     int         ret = 0;
     uint8_t     enable_5161;
+    uint8_t     enable_bsc;
+    uint8_t     enable_sdlc;
     const char *fn;
     uint16_t    offset = 0;
     uint32_t    local  = 0;
@@ -975,6 +1082,8 @@ machine_ibmxt86_init(const machine_t *model)
 
     device_context(model->device);
     enable_5161 = machine_get_config_int("enable_5161");
+    enable_bsc = machine_get_config_int("enable_bsc");
+    enable_sdlc = machine_get_config_int("enable_sdlc");
     fn          = device_get_bios_file(model->device, device_get_config_bios("bios"), 0);
     local       = device_get_bios_local(model->device, device_get_config_bios("bios"));
 
@@ -1001,6 +1110,31 @@ machine_ibmxt86_init(const machine_t *model)
 
     if (enable_5161)
         device_add(&ibm_5161_device);
+
+    if (enable_bsc == 1)
+        device_add(&ibm_bsc_device);
+    else if (enable_bsc == 2)
+        device_add(&ibm_bsc_wrap_device);
+    else if (enable_bsc == 3)
+        device_add(&ibm_bsc_alt_device);
+    else if (enable_bsc == 4)
+        device_add(&ibm_bsc_alt_wrap_device);
+    else if (enable_bsc == 5) {
+        device_add(&ibm_bsc_device);
+        device_add(&ibm_bsc_alt_device);
+    } else if (enable_bsc == 6) {
+        device_add(&ibm_bsc_wrap_device);
+        device_add(&ibm_bsc_alt_wrap_device);
+    }
+
+    if (enable_sdlc == 1)
+        device_add(&ibm_sdlc_device);
+    else if (enable_sdlc == 2)
+        device_add(&ibm_sdlc_alt_device);
+    else if (enable_sdlc == 3) {
+        device_add(&ibm_sdlc_device);
+        device_add(&ibm_sdlc_alt_device);
+    }
 
     return ret;
 }
