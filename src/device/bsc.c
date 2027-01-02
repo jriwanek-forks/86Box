@@ -173,6 +173,7 @@ bsc_pit_out(int new_out, UNUSED(int old_out), void *priv)
 void
 bsc_transmit_period(UNUSED(bsc_t *dev))
 {
+    //
 }
 
 static void
@@ -328,57 +329,57 @@ bsc_init(const device_t *info)
 }
 
 const device_t ibm_bsc_device = {
-    .name = "IBM Binary Synchronous Communications Adapter",
+    .name          = "IBM Binary Synchronous Communications Adapter",
     .internal_name = "ibmbsc",
-    .flags = DEVICE_ISA,
-    .local = 0,
-    .init = bsc_init,
-    .close = bsc_close,
-    .reset = bsc_reset,
-    .available = NULL,
+    .flags         = DEVICE_ISA,
+    .local         = 0,
+    .init          = bsc_init,
+    .close         = bsc_close,
+    .reset         = bsc_reset,
+    .available     = NULL,
     .speed_changed = bsc_speed_changed,
-    .force_redraw = NULL,
-    .config = NULL
+    .force_redraw  = NULL,
+    .config        = NULL
 };
 
 const device_t ibm_bsc_wrap_device = {
     .name = "IBM Binary Synchronous Communications Adapter with Wrap Plug",
     .internal_name = "ibmbsc_wrap",
-    .flags = DEVICE_ISA,
-    .local = 1,
-    .init = bsc_init,
-    .close = bsc_close,
-    .reset = bsc_reset,
-    .available = NULL,
+    .flags         = DEVICE_ISA,
+    .local         = 1,
+    .init          = bsc_init,
+    .close         = bsc_close,
+    .reset         = bsc_reset,
+    .available     = NULL,
     .speed_changed = bsc_speed_changed,
-    .force_redraw = NULL,
-    .config = NULL
+    .force_redraw  = NULL,
+    .config        = NULL
 };
 
 const device_t ibm_bsc_alt_device = {
-    .name = "IBM Binary Synchronous Communications Adapter (Alternate Address)",
+    .name          = "IBM Binary Synchronous Communications Adapter (Alternate Address)",
     .internal_name = "ibmbsc_alt",
-    .flags = DEVICE_ISA,
-    .local = 2,
-    .init = bsc_init,
-    .close = bsc_close,
-    .reset = bsc_reset,
-    .available = NULL,
+    .flags         = DEVICE_ISA,
+    .local         = 2,
+    .init          = bsc_init,
+    .close         = bsc_close,
+    .reset         = bsc_reset,
+    .available     = NULL,
     .speed_changed = bsc_speed_changed,
-    .force_redraw = NULL,
-    .config = NULL
+    .force_redraw  = NULL,
+    .config        = NULL
 };
 
 const device_t ibm_bsc_alt_wrap_device = {
-    .name = "IBM Binary Synchronous Communications Adapter with Wrap Plug (Alternate Address)",
+    .name          = "IBM Binary Synchronous Communications Adapter with Wrap Plug (Alternate Address)",
     .internal_name = "ibmbsc_alt_wrap",
-    .flags = DEVICE_ISA,
-    .local = 3,
-    .init = bsc_init,
-    .close = bsc_close,
-    .reset = bsc_reset,
-    .available = NULL,
+    .flags         = DEVICE_ISA,
+    .local         = 3,
+    .init          = bsc_init,
+    .close         = bsc_close,
+    .reset         = bsc_reset,
+    .available     = NULL,
     .speed_changed = bsc_speed_changed,
-    .force_redraw = NULL,
-    .config = NULL
+    .force_redraw  = NULL,
+    .config        = NULL
 };
